@@ -4,11 +4,13 @@ import { useAuth } from '../context/AuthContext';
 import { useUser } from '../context/UserContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { propertyService, Property } from '../services/propertyService';
+import { analyticsService } from '../services/analyticsService';
 import { getPropertyCoordinates, calculateDistance } from '../lib/location';
+import { formatRating, handleImageError, optimizeImageUrl } from '../lib/utils';
 import SEO from '../components/SEO';
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { bookings, favorites } = useUser();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'profile' | 'bookings' | 'favorites' | 'nearby'>('bookings');
@@ -76,12 +78,20 @@ export default function Dashboard() {
       .sort((a, b) => a.distance - b.distance);
   }, [userCoords, allProperties]);
 
-  // Redirect if not logged in
+  // Redirect if not logged in once auth check finishes
   React.useEffect(() => {
-    if (!user) {
+    if (!authLoading && !user) {
       navigate('/auth');
     }
-  }, [user, navigate]);
+  }, [authLoading, user, navigate]);
+
+  if (authLoading) {
+    return (
+      <div className="pt-28 min-h-screen flex items-center justify-center bg-[#0c1a12]">
+        <div className="w-10 h-10 border-4 border-[#FF385C] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (!user) return null;
 
@@ -91,40 +101,43 @@ export default function Dashboard() {
         title="Dashboard | StaySearch Portal"
         description="Manage your bookings, properties, and payouts on StaySearch."
         keywords="staysearch dashboard, resort manager portal, staysearch admin"
+        canonical="https://staysearch.in/dashboard"
         robots="noindex, nofollow"
       />
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-green-500/10 blur-[150px] rounded-full pointer-events-none z-0" />
       <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-rose-500/10 blur-[120px] rounded-full pointer-events-none z-0" />
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-white mb-8">Dashboard</h1>
+        <h1 className="text-2xl sm:text-3xl md:text-5xl font-bold tracking-tight text-white mb-6 md:mb-8">Dashboard</h1>
         
-        <div className="flex flex-col md:flex-row gap-8">
+        <div className="flex flex-col md:flex-row gap-6 md:gap-8">
           {/* Sidebar */}
           <div className="w-full md:w-64 flex-shrink-0">
             <div className="bg-white/5 backdrop-blur-md rounded-3xl border border-white/10 overflow-hidden shadow-xl">
-               <div className="p-8 text-center border-b border-white/10">
-                 <div className="w-20 h-20 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg shadow-green-500/30">
-                   <User className="w-10 h-10 text-[#0c1a12]" />
+               <div className="p-5 sm:p-8 flex md:flex-col items-center gap-4 md:gap-0 text-left md:text-center border-b border-white/10">
+                 <div className="w-14 h-14 md:w-20 md:h-20 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center md:mx-auto md:mb-4 shadow-lg shadow-green-500/30 shrink-0">
+                   <User className="w-7 h-7 md:w-10 md:h-10 text-[#0c1a12]" />
                  </div>
-                 <h2 className="font-bold text-white text-lg tracking-wide">{user.displayName || 'User Account'}</h2>
-                 <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mt-1 truncate px-2">{user.email}</p>
+                 <div className="min-w-0">
+                   <h2 className="font-bold text-white text-base md:text-lg tracking-wide truncate">{user.displayName || 'User Account'}</h2>
+                   <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mt-0.5 truncate md:px-2">{user.email}</p>
+                 </div>
                </div>
-               <nav className="p-4 space-y-2">
-                 <button onClick={() => setActiveTab('profile')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition-colors ${activeTab === 'profile' ? 'text-[#FF385C] bg-white/5 border border-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
+               <nav className="p-3 sm:p-4 flex md:flex-col gap-2 overflow-x-auto scrollbar-none">
+                 <button onClick={() => setActiveTab('profile')} className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl font-bold uppercase tracking-wider text-[11px] md:text-xs transition-colors cursor-pointer ${activeTab === 'profile' ? 'text-[#FF385C] bg-white/10 border border-white/15' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
                    <User className="w-4 h-4" /> Profile
                  </button>
-                 <button onClick={() => setActiveTab('bookings')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition-colors ${activeTab === 'bookings' ? 'text-[#FF385C] bg-white/5 border border-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
+                 <button onClick={() => setActiveTab('bookings')} className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl font-bold uppercase tracking-wider text-[11px] md:text-xs transition-colors cursor-pointer ${activeTab === 'bookings' ? 'text-[#FF385C] bg-white/10 border border-white/15' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
                    <Navigation className="w-4 h-4" /> My Inquiries
                  </button>
-                 <button onClick={() => setActiveTab('favorites')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition-colors ${activeTab === 'favorites' ? 'text-[#FF385C] bg-white/5 border border-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
+                 <button onClick={() => setActiveTab('favorites')} className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl font-bold uppercase tracking-wider text-[11px] md:text-xs transition-colors cursor-pointer ${activeTab === 'favorites' ? 'text-[#FF385C] bg-white/10 border border-white/15' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
                    <Heart className="w-4 h-4" /> Saved Stays
                  </button>
-                 <button onClick={() => setActiveTab('nearby')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition-colors ${activeTab === 'nearby' ? 'text-[#FF385C] bg-white/5 border border-white/10' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
+                 <button onClick={() => setActiveTab('nearby')} className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 md:px-4 py-2.5 md:py-3 rounded-xl font-bold uppercase tracking-wider text-[11px] md:text-xs transition-colors cursor-pointer ${activeTab === 'nearby' ? 'text-[#FF385C] bg-white/10 border border-white/15' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}>
                    <MapPin className="w-4 h-4" /> Stays Near You
                  </button>
-                 <hr className="my-4 border-white/10" />
-                 <a href="#" className="flex items-center gap-3 px-4 py-3 text-white/70 hover:bg-white/5 hover:text-white rounded-xl font-bold uppercase tracking-wider text-xs transition-colors">
+                 <hr className="hidden md:block my-4 border-white/10" />
+                 <a href="#" className="hidden md:flex items-center gap-3 px-4 py-3 text-white/70 hover:bg-white/5 hover:text-white rounded-xl font-bold uppercase tracking-wider text-xs transition-colors">
                    <Settings className="w-4 h-4" /> Settings
                  </a>
                </nav>
@@ -132,8 +145,8 @@ export default function Dashboard() {
           </div>
 
           {/* Main Content */}
-          <div className="flex-grow">
-            <div className="bg-white/5 backdrop-blur-md rounded-3xl border border-white/10 p-8 shadow-xl">
+          <div className="flex-grow min-w-0">
+            <div className="bg-white/5 backdrop-blur-md rounded-3xl border border-white/10 p-5 sm:p-8 shadow-xl">
               {activeTab === 'bookings' && (
                 <>
                   <h2 className="text-2xl font-bold text-white mb-6">Inquiries Sent</h2>
@@ -143,7 +156,7 @@ export default function Dashboard() {
                         <div key={booking.id} className="bg-black/20 border border-white/10 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                           <div className="flex flex-col md:flex-row gap-6 w-full md:w-auto">
                             <div className="w-full md:w-32 h-32 md:h-24 rounded-xl overflow-hidden flex-shrink-0">
-                              <img src={booking.image || 'https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=400&auto=format&fit=crop'} alt={booking.propertyName} className="w-full h-full object-cover" />
+                              <img src={optimizeImageUrl(booking.image || 'https://images.unsplash.com/photo-1497366216548-37526070297c?q=65&w=400&auto=format&fit=crop', 400)} alt={booking.propertyName} onError={handleImageError} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             </div>
                             <div className="flex flex-col justify-center">
                               <h3 className="text-lg font-bold text-white mb-1">{booking.propertyName}</h3>
@@ -186,7 +199,11 @@ export default function Dashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                       {favorites.map((stay) => (
                         <div key={stay.id} className="group bg-white/5 backdrop-blur-md rounded-2xl overflow-hidden border border-white/10 hover:bg-white/10 transition-colors shadow-lg flex flex-col">
-                          <Link to={`/property/${stay.id}`} className="flex flex-col h-full">
+                          <Link
+                            to={`/property/${stay.id}`}
+                            onClick={() => stay.id && analyticsService.trackPropertyClick(stay.id, stay.title, 'card_click')}
+                            className="flex flex-col h-full"
+                          >
                             <div className="relative h-48 flex-shrink-0">
                               <img
                                 src={stay.image}
@@ -255,11 +272,18 @@ export default function Dashboard() {
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                       {nearbyStays.map((stay) => (
                         <div key={stay.id} className="group bg-white/5 backdrop-blur-md rounded-2xl overflow-hidden border border-white/10 hover:bg-white/10 transition-colors shadow-lg flex flex-col">
-                          <Link to={`/property/${stay.id}`} className="flex flex-col h-full">
+                          <Link
+                            to={`/property/${stay.id}`}
+                            onClick={() => stay.id && analyticsService.trackPropertyClick(stay.id, stay.title, 'card_click')}
+                            className="flex flex-col h-full"
+                          >
                             <div className="relative h-48 flex-shrink-0">
                               <img
-                                src={stay.images?.[0] || 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=800&auto=format&fit=crop'}
+                                src={optimizeImageUrl(stay.images?.[0], 560)}
                                 alt={stay.title}
+                                onError={handleImageError}
+                                loading="lazy"
+                                decoding="async"
                                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                               />
                               <div className="absolute inset-0 bg-gradient-to-t from-[#0c1a12]/80 to-transparent pointer-events-none" />
@@ -280,10 +304,14 @@ export default function Dashboard() {
                                 {stay.location}
                               </div>
                               <div className="mt-auto flex items-center justify-between border-t border-white/10 pt-3">
-                                <div className="flex items-center gap-1 text-xs font-bold text-white/80">
-                                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                                  {stay.rating || '4.5'}
-                                </div>
+                                {formatRating(stay.rating) ? (
+                                  <div className="flex items-center gap-1 text-xs font-bold text-white/80">
+                                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                                    {formatRating(stay.rating)}
+                                  </div>
+                                ) : (
+                                  <div />
+                                )}
                                 <span className="text-[10px] font-bold text-white uppercase tracking-widest bg-white/10 px-2.5 py-1 rounded border border-white/20">
                                   ₹{stay.price}
                                 </span>

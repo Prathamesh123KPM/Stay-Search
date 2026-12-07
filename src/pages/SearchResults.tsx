@@ -7,7 +7,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useUser } from '../context/UserContext';
-import { propertyService, Property } from '../services/propertyService';
+import { propertyService, Property, isPureVegProperty } from '../services/propertyService';
+import { analyticsService } from '../services/analyticsService';
+import { propertyMatchesQuery } from '../lib/location';
+import { formatRating, handleImageError, optimizeImageUrl } from '../lib/utils';
 import SEO from '../components/SEO';
 
 // Map has been replaced with a Google Maps iframe embed
@@ -82,11 +85,14 @@ const StayCard: React.FC<StayCardProps> = ({
           return (
             <img
               key={i}
-              src={imgUrl}
+              src={optimizeImageUrl(imgUrl, 600)}
               alt={`${stay.title} - ${i + 1}`}
+              onError={handleImageError}
               className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${activeImageIndex === i ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 } transition-transform duration-500 group-hover:scale-[1.02]`}
-              loading={i === 0 ? "eager" : "lazy"}
+              loading={idx < 8 && i === 0 ? "eager" : "lazy"}
+              fetchPriority={idx < 4 && i === 0 ? "high" : "auto"}
+              decoding="async"
             />
           );
         })}
@@ -96,13 +102,15 @@ const StayCard: React.FC<StayCardProps> = ({
           <>
             <button
               onClick={handlePrevImg}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 shadow hover:bg-white flex items-center justify-center text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              aria-label="Previous image"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/95 shadow hover:bg-white flex items-center justify-center text-gray-700 opacity-85 md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
             >
               <span className="text-xs font-bold font-sans">←</span>
             </button>
             <button
               onClick={handleNextImg}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/90 shadow hover:bg-white flex items-center justify-center text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              aria-label="Next image"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/95 shadow hover:bg-white flex items-center justify-center text-gray-700 opacity-85 md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10 cursor-pointer"
             >
               <span className="text-xs font-bold font-sans">→</span>
             </button>
@@ -122,10 +130,19 @@ const StayCard: React.FC<StayCardProps> = ({
           </div>
         )}
 
-        {/* Verified Badge */}
-        <div className="absolute top-3 left-3 flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-gray-150 text-gray-800 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider shadow-sm">
-          <ShieldCheck className="w-3.5 h-3.5 text-green-600 fill-green-50" />
-          Verified
+        {/* Badges: Verified Stay & Pure Veg */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+          {stay.isVerified === true && (
+            <div className="flex items-center gap-1 bg-white/95 backdrop-blur-sm border border-gray-150 text-gray-800 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider shadow-sm">
+              <ShieldCheck className="w-3.5 h-3.5 text-green-600 fill-green-50" />
+              Verified Stay
+            </div>
+          )}
+          {isPureVegProperty(stay) && (
+            <div className="flex items-center gap-1 bg-emerald-600 text-white border border-emerald-500 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider shadow-md">
+              <span className="text-[10px]">🌱</span> Pure Veg
+            </div>
+          )}
         </div>
 
         {/* Wishlist Button */}
@@ -140,10 +157,10 @@ const StayCard: React.FC<StayCardProps> = ({
               price: stay.price,
               image: imagesList[0],
               type: stay.type || 'Resort',
-              rating: stay.rating || 4.5
+              rating: stay.rating
             });
           }}
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm border border-gray-150 flex items-center justify-center transition-colors hover:bg-white text-gray-800 shadow z-10"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm border border-gray-150 flex items-center justify-center transition-colors hover:bg-white text-gray-600 shadow z-10"
         >
           <Heart className={`w-4 h-4 transition-colors ${isFavorite ? 'text-[#FF385C] fill-[#FF385C]' : 'text-gray-600'}`} />
         </button>
@@ -157,10 +174,12 @@ const StayCard: React.FC<StayCardProps> = ({
             <span className="text-[9px] font-extrabold text-[#FF385C] uppercase tracking-widest block bg-rose-50 px-2 py-0.5 rounded border border-rose-100/50">
               {stay.type || 'Resort'}
             </span>
-            <div className="flex items-center gap-0.5 text-xs font-bold text-gray-800">
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-              {stay.rating || '4.5'}
-            </div>
+            {formatRating(stay.rating) ? (
+              <div className="flex items-center gap-0.5 text-xs font-bold text-gray-800">
+                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                {formatRating(stay.rating)}
+              </div>
+            ) : null}
           </div>
 
           <h3 className="font-extrabold text-base text-gray-900 leading-tight line-clamp-1 group-hover:text-[#FF385C] transition-colors">
@@ -175,6 +194,9 @@ const StayCard: React.FC<StayCardProps> = ({
 
         {/* KEY AMENITIES ICONS - UTILITY DRIVEN */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3">
+          {isPureVegProperty(stay) && (
+            <span className="bg-emerald-50 text-emerald-700 text-[9px] font-extrabold uppercase px-2 py-0.5 rounded border border-emerald-200">🌱 Pure Veg</span>
+          )}
           {hasPool && <span className="bg-gray-50 text-gray-600 text-[9px] font-bold uppercase px-2 py-0.5 rounded border border-gray-200">🏊 Pool</span>}
           {hasAC && <span className="bg-gray-50 text-gray-600 text-[9px] font-bold uppercase px-2 py-0.5 rounded border border-gray-200">❄️ AC</span>}
           {hasWifi && <span className="bg-gray-50 text-gray-600 text-[9px] font-bold uppercase px-2 py-0.5 rounded border border-gray-200">📶 Wifi</span>}
@@ -186,26 +208,29 @@ const StayCard: React.FC<StayCardProps> = ({
 
         {/* Pricing & Compare Toggle */}
         <div className="flex items-center justify-between border-t border-gray-100 pt-3 mt-1 bg-gray-50/50 -mx-4 -mb-4 px-4 py-3 rounded-b-3xl">
-          {/* Compare Button */}
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               toggleCompare(stay);
             }}
-            className={`flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest py-1.5 px-3 rounded-full border transition-all cursor-pointer ${compared
-                ? 'bg-[#FF385C] text-white border-[#FF385C]'
-                : 'bg-white text-gray-600 border-gray-200 hover:bg-rose-50/30 hover:text-[#FF385C] hover:border-[#FF385C]/30'
-              }`}
+            className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${
+              compared
+                ? 'bg-[#FF385C] text-white border-[#FF385C] shadow-xs'
+                : 'bg-white text-gray-600 border-gray-200 hover:border-[#FF385C]/40 hover:text-[#FF385C]'
+            }`}
           >
-            <GitCompare className="w-3.5 h-3.5" />
+            {compared ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
             <span>{compared ? 'Comparing' : 'Compare'}</span>
           </button>
 
           {/* Price Display */}
           <div className="text-right">
             <span className="text-base font-black text-gray-900">₹{stay.price.toLocaleString('en-IN')}</span>
-            <span className="text-[10px] text-gray-400 leading-none font-bold block">/ night</span>
+            <span className="text-[10px] text-gray-400 leading-none font-bold block">
+              {stay.type?.toLowerCase() === 'villa' ? '/ night' : '/ person'}
+            </span>
           </div>
         </div>
       </div>
@@ -218,8 +243,10 @@ function getPropertyLatLng(property: Property, index: number): [number, number] 
   const loc = property.location.toLowerCase();
   let baseCoords: [number, number] = [19.0760, 72.8777]; // Default to Mumbai/Maharashtra center
 
-  if (loc.includes('kelva') || loc.includes('palghar')) {
+  if (loc.includes('kelva') || loc.includes('kelwa') || loc.includes('palghar')) {
     baseCoords = [19.6200, 72.7300];
+  } else if (loc.includes('boisar')) {
+    baseCoords = [19.8000, 72.7500];
   } else if (loc.includes('lonavala') || loc.includes('khandala') || loc.includes('tungarli')) {
     baseCoords = [18.7500, 73.4000];
   } else if (loc.includes('alibaug')) {
@@ -243,16 +270,30 @@ export default function SearchResults() {
   const navigate = useNavigate();
   const dest = searchParams.get('dest') || '';
   const typeFilter = searchParams.get('type') || '';
+  const guestsParam = parseInt(searchParams.get('guests') || '1', 10) || 1;
   const { toggleFavorite, isFavorite, compareList, toggleCompare, isComparing, clearCompare } = useUser();
 
   const [allStays, setAllStays] = useState<Property[]>(() => propertyService.getLocalPropertiesSync());
   const [loading, setLoading] = useState(() => propertyService.getLocalPropertiesSync().length === 0);
   const [sortBy, setSortBy] = useState('default');
   const [activeChip, setActiveChip] = useState(typeFilter);
+  const [searchQuery, setSearchQuery] = useState(dest);
 
   // Top Sticky Filters
-  const [maxPrice, setMaxPrice] = useState(10000);
-  const [guestsCount, setGuestsCount] = useState(1);
+  const [maxPrice, setMaxPrice] = useState(50000);
+  const [guestsCount, setGuestsCount] = useState(guestsParam);
+
+  useEffect(() => {
+    setSearchQuery(dest);
+  }, [dest]);
+
+  useEffect(() => {
+    setActiveChip(typeFilter);
+  }, [typeFilter]);
+
+  useEffect(() => {
+    setGuestsCount(guestsParam);
+  }, [guestsParam]);
   const [poolFilter, setPoolFilter] = useState(false);
   const [foodFilter, setFoodFilter] = useState(false);
   const [petFilter, setPetFilter] = useState(false);
@@ -274,17 +315,48 @@ export default function SearchResults() {
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
 
   // Compile final filter set
-  const filteredStays = allStays.filter((stay) => {
-    // Destination match
-    const matchesDest = !dest ||
-      stay.location.toLowerCase().includes(dest.toLowerCase()) ||
-      stay.title.toLowerCase().includes(dest.toLowerCase()) ||
-      (stay.type && stay.type.toLowerCase().includes(dest.toLowerCase()));
+  const filteredStays = React.useMemo(() => allStays.filter((stay) => {
+    // Keyword & Destination search match (with transliteration and location normalization)
+    const q = (searchQuery || dest).trim();
+    const matchesDest = propertyMatchesQuery(stay, q);
 
     // Category Chip match
-    const matchesChip = !activeChip || activeChip === 'All' ||
-      (stay.type && stay.type.toLowerCase().includes(activeChip.toLowerCase())) ||
-      (stay.title && stay.title.toLowerCase().includes(activeChip.toLowerCase()));
+    const matchesChip = !activeChip || activeChip.toLowerCase() === 'all' || (() => {
+      const chipLower = activeChip.toLowerCase().trim();
+      const typeLower = (stay.type || '').toLowerCase().trim();
+
+      // Standard property type matching
+      if (typeLower) {
+        if (chipLower === 'villa') return typeLower.includes('villa');
+        if (chipLower === 'resort') return typeLower.includes('resort');
+        if (chipLower === 'homestay') return typeLower.includes('homestay') || typeLower.includes('home stay');
+        if (chipLower === 'farmhouse') return typeLower.includes('farmhouse') || typeLower.includes('farm house') || typeLower.includes('farm');
+        if (chipLower === 'guest house') return typeLower.includes('guest house') || typeLower.includes('guesthouse');
+        if (chipLower === 'agro tourism') return typeLower.includes('agro') || typeLower.includes('farm');
+        if (chipLower === 'camping') return typeLower.includes('camp') || typeLower.includes('glamping');
+        if (chipLower === 'waterpark') return typeLower.includes('waterpark');
+        if (chipLower === 'wedding lawn') return typeLower.includes('wedding') || typeLower.includes('lawn');
+        if (chipLower === 'banquet hall') return typeLower.includes('banquet') || typeLower.includes('hall');
+        
+        // Experience / category keywords (e.g. from hero or category section)
+        if (chipLower === 'beach') return typeLower.includes('beach') || stay.amenities.some(a => a.toLowerCase().includes('beach')) || stay.location.toLowerCase().includes('beach');
+        if (chipLower === 'farm') return typeLower.includes('farm') || typeLower.includes('agro');
+        if (chipLower === 'luxury') return typeLower.includes('villa') || stay.price >= 8000 || stay.isFeatured === true;
+        if (chipLower === 'budget') return stay.price < 4000;
+        if (chipLower === 'family') return (stay.maxGuests || 4) >= 6 || stay.amenities.some(a => a.toLowerCase().includes('family') || a.toLowerCase().includes('kids'));
+        if (chipLower === 'couple') return stay.amenities.some(a => a.toLowerCase().includes('couple')) || (stay.description && (stay.description.toLowerCase().includes('couple') || stay.description.toLowerCase().includes('romantic')));
+
+        // General type string match
+        if (typeLower.includes(chipLower) || chipLower.includes(typeLower)) return true;
+
+        // If stay.type is defined and doesn't match the requested category chip, return false
+        return false;
+      }
+
+      // If stay.type is not defined on property object, fallback to checking title or description
+      return stay.title.toLowerCase().includes(chipLower) ||
+        (stay.description && stay.description.toLowerCase().includes(chipLower));
+    })();
 
     // Sticky Top Filters
     const matchesPrice = stay.price <= maxPrice;
@@ -292,36 +364,54 @@ export default function SearchResults() {
 
     const matchesPool = !poolFilter ||
       stay.amenities.some(a => a.toLowerCase().includes('pool')) ||
-      stay.description.toLowerCase().includes('pool');
+      (stay.description && stay.description.toLowerCase().includes('pool'));
 
     const matchesFood = !foodFilter ||
       stay.amenities.some(a => a.toLowerCase().includes('food') || a.toLowerCase().includes('restaurant') || a.toLowerCase().includes('meal') || a.toLowerCase().includes('breakfast')) ||
-      stay.description.toLowerCase().includes('food') || stay.description.toLowerCase().includes('meal');
+      (stay.description && (stay.description.toLowerCase().includes('food') || stay.description.toLowerCase().includes('meal'))) ||
+      stay.foodType === 'Veg' || stay.foodType === 'Non-Veg' || stay.foodType === 'Both';
 
     const matchesPet = !petFilter ||
-      stay.description.toLowerCase().includes('pet') ||
-      stay.description.toLowerCase().includes('animal');
+      stay.amenities.some(a => a.toLowerCase().includes('pet')) ||
+      (stay.description && (stay.description.toLowerCase().includes('pet') || stay.description.toLowerCase().includes('animal')));
 
     const matchesBeachfront = !beachfrontFilter ||
       stay.amenities.some(a => a.toLowerCase().includes('beach')) ||
-      stay.description.toLowerCase().includes('beach') ||
+      (stay.description && stay.description.toLowerCase().includes('beach')) ||
+      stay.location.toLowerCase().includes('beach') ||
+      stay.location.toLowerCase().includes('kelva') ||
+      stay.location.toLowerCase().includes('kelwa') ||
       (stay.type && stay.type.toLowerCase().includes('beach'));
 
     const matchesInstant = !instantBookFilter || stay.availability === true;
 
     // Advanced Drawer Filters
     const matchesTypes = selectedTypes.length === 0 ||
-      (stay.type && selectedTypes.some(t => stay.type?.toLowerCase().includes(t.toLowerCase())));
+      selectedTypes.some(selType => {
+        const chipLower = selType.toLowerCase().trim();
+        const typeLower = (stay.type || '').toLowerCase().trim();
+        if (!typeLower) return stay.title.toLowerCase().includes(chipLower);
+        if (chipLower === 'villa') return typeLower.includes('villa');
+        if (chipLower === 'resort') return typeLower.includes('resort');
+        if (chipLower === 'homestay') return typeLower.includes('homestay') || typeLower.includes('home stay');
+        if (chipLower === 'farmhouse') return typeLower.includes('farmhouse') || typeLower.includes('farm house') || typeLower.includes('farm');
+        if (chipLower === 'guest house') return typeLower.includes('guest house') || typeLower.includes('guesthouse');
+        if (chipLower === 'agro tourism') return typeLower.includes('agro') || typeLower.includes('farm');
+        if (chipLower === 'camping') return typeLower.includes('camp') || typeLower.includes('glamping');
+        if (chipLower === 'waterpark') return typeLower.includes('waterpark');
+        if (chipLower === 'wedding lawn') return typeLower.includes('wedding') || typeLower.includes('lawn');
+        if (chipLower === 'banquet hall') return typeLower.includes('banquet') || typeLower.includes('hall');
+        return typeLower.includes(chipLower) || chipLower.includes(typeLower);
+      });
 
     const matchesRatings = selectedRatings.length === 0 ||
-      selectedRatings.some(r => (stay.rating || 4.5) >= r);
+      (stay.rating ? selectedRatings.some(r => stay.rating! >= r) : false);
 
     const matchesFeatured = !isFeaturedOnly || stay.isFeatured === true;
 
     const matchesCouple = !isCoupleFriendly ||
       stay.amenities.some(a => a.toLowerCase().includes('couple')) ||
-      stay.description.toLowerCase().includes('couple') ||
-      stay.description.toLowerCase().includes('romantic');
+      (stay.description && (stay.description.toLowerCase().includes('couple') || stay.description.toLowerCase().includes('romantic')));
 
     return matchesDest && matchesChip && matchesPrice && matchesGuests && matchesPool &&
       matchesFood && matchesPet && matchesBeachfront && matchesInstant &&
@@ -331,24 +421,29 @@ export default function SearchResults() {
     if (sortBy === 'price-desc') return b.price - a.price;
     if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
 
-    // Sort by default order: Coconut Valley -> Raj Resort -> Betel Leaf Resort -> others
-    const orderedTitles = ['coconut valley', 'raj resort', 'betel leaf'];
-    const aTitle = a.title.toLowerCase();
-    const bTitle = b.title.toLowerCase();
-    const aIdx = orderedTitles.findIndex(title => aTitle.includes(title));
-    const bIdx = orderedTitles.findIndex(title => bTitle.includes(title));
-
-    if (aIdx !== -1 && bIdx !== -1) {
-      return aIdx - bIdx;
+    // Default sort: Featured stays first, then by rating
+    if (a.isFeatured !== b.isFeatured) {
+      return a.isFeatured ? -1 : 1;
     }
-    if (aIdx !== -1) {
-      return -1;
-    }
-    if (bIdx !== -1) {
-      return 1;
-    }
-    return 0;
-  });
+    return (b.rating || 0) - (a.rating || 0);
+  }), [
+    allStays,
+    searchQuery,
+    dest,
+    activeChip,
+    maxPrice,
+    guestsCount,
+    poolFilter,
+    foodFilter,
+    petFilter,
+    beachfrontFilter,
+    instantBookFilter,
+    selectedTypes,
+    selectedRatings,
+    isFeaturedOnly,
+    isCoupleFriendly,
+    sortBy
+  ]);
 
   useEffect(() => {
     const loadProperties = async () => {
@@ -368,9 +463,24 @@ export default function SearchResults() {
     setActiveChip(typeFilter);
   }, [typeFilter]);
 
-  const chips = ['All', 'Beach', 'Hills', 'Farm', 'Luxury', 'Budget', 'Family'];
+  const chips = [
+    'All',
+    'Resort',
+    'Villa',
+    'Homestay',
+    'Farmhouse',
+    'Guest House',
+    'Agro Tourism',
+    'Camping',
+    'Waterpark',
+    'Wedding Lawn',
+    'Banquet Hall'
+  ];
 
   const handleCardClick = (stay: Property) => {
+    if (stay.id) {
+      analyticsService.trackPropertyClick(stay.id, stay.title, 'card_click');
+    }
     navigate(`/property/${stay.id}`);
   };
 
@@ -388,7 +498,12 @@ export default function SearchResults() {
   };
 
   const resetAllFilters = () => {
-    setMaxPrice(10000);
+    setSearchQuery('');
+    setSearchParams(prev => {
+      prev.delete('dest');
+      return prev;
+    });
+    setMaxPrice(50000);
     setGuestsCount(1);
     setPoolFilter(false);
     setFoodFilter(false);
@@ -402,47 +517,152 @@ export default function SearchResults() {
   };
 
 
+  const searchCanonical = dest 
+    ? `https://staysearch.in/search?dest=${encodeURIComponent(dest)}` 
+    : 'https://staysearch.in/search';
+
+  const searchSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "ItemList",
+        "name": `Resorts & Stays ${dest ? 'in ' + dest : 'in Maharashtra'}`,
+        "description": `Available resorts, private pool villas and weekend stays ${dest ? 'in ' + dest : 'across Maharashtra'}.`,
+        "url": searchCanonical,
+        "itemListElement": filteredStays.slice(0, 10).map((stay, idx) => ({
+          "@type": "ListItem",
+          "position": idx + 1,
+          "name": stay.title,
+          "url": `https://staysearch.in/property/${stay.id || ''}`
+        }))
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://staysearch.in/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": dest ? `Stays in ${dest}` : "All Stays",
+            "item": searchCanonical
+          }
+        ]
+      }
+    ]
+  };
+
   return (
-    <div className="pt-20 h-screen flex flex-col overflow-hidden bg-[#fafafa]">
+    <div className="pt-16 md:pt-20 h-screen flex flex-col overflow-hidden bg-[#fafafa]">
       <SEO
         title={`Search Resorts, Villas & Stays ${dest ? 'in ' + dest : 'in Maharashtra'} | StaySearch`}
         description={`Browse and book available resorts, beachfront rooms, forest villas and premium stays ${dest ? 'in ' + dest : 'in Maharashtra'}. Filter by price, amenities, and ratings.`}
-        keywords={`search resorts Maharashtra, book resort Palghar, Lonavala stays, beach hotels Alibaug, hotel search Pune, luxury villas Maharashtra, booking stays Maharashtra${dest ? ', stays in ' + dest : ''}`}
+        keywords={`search resorts Maharashtra, book resort Palghar, Lonavala stays, beach hotels Alibaug, hotel search Pune, luxury villas Maharashtra, booking stays Maharashtra, staysearch${dest ? ', stays in ' + dest : ''}`}
+        canonical={searchCanonical}
+        schema={searchSchema}
       />
 
       {/* 1. Top Sticky Filters bar */}
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between gap-4 z-20 shadow-sm shrink-0">
+      <div className="bg-white border-b border-gray-200 px-3 sm:px-6 py-2.5 md:py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 z-20 shadow-sm shrink-0">
 
-        {/* Left Search Header */}
-        <div className="hidden md:flex flex-col">
-          <h1 className="text-lg font-black tracking-tight text-[#222222] flex items-center gap-1.5">
-            <Compass className="w-5 h-5 text-[#FF385C]" />
-            Search stays {dest && <>in <span className="text-[#FF385C]">{dest}</span></>}
-          </h1>
-          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-            {filteredStays.length} matching stays
-          </p>
+        {/* Row 1 on mobile: Search input + Filter/Sort actions */}
+        <div className="flex items-center justify-between gap-2 shrink-0 w-full lg:w-auto">
+          <div className="hidden xl:flex flex-col mr-1">
+            <h1 className="text-sm font-black tracking-tight text-[#222222] flex items-center gap-1.5 leading-tight">
+              <Compass className="w-4 h-4 text-[#FF385C]" />
+              Search stays
+            </h1>
+            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+              {filteredStays.length} matching stays
+            </p>
+          </div>
+
+          {/* Real-time Search Box */}
+          <div className="relative flex items-center flex-grow lg:w-64">
+            <Search className="w-4 h-4 text-[#FF385C] absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchQuery(val);
+                setSearchParams(prev => {
+                  if (val) prev.set('dest', val);
+                  else prev.delete('dest');
+                  return prev;
+                });
+              }}
+              placeholder="Search stay or location..."
+              className="w-full bg-gray-50 hover:bg-gray-100/80 focus:bg-white text-xs font-bold text-[#222222] pl-8 pr-8 py-2 rounded-full border border-gray-200 focus:border-[#FF385C] focus:ring-2 focus:ring-[#FF385C]/10 outline-none transition-all placeholder:text-gray-400 shadow-inner"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchParams(prev => {
+                    prev.delete('dest');
+                    return prev;
+                  });
+                }}
+                className="absolute right-2 p-0.5 text-gray-400 hover:text-gray-600 rounded-full bg-gray-200/60 hover:bg-gray-200 transition-colors"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Mobile compact Filters + Sort buttons */}
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => setShowAdvancedDrawer(true)}
+              className="flex items-center gap-1 bg-[#222222] hover:bg-gray-800 text-white text-[10px] font-extrabold uppercase tracking-wider px-3 py-2 rounded-full transition-colors shadow-sm cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters</span>
+              {(selectedTypes.length + selectedRatings.length + (isFeaturedOnly ? 1 : 0) + (isCoupleFriendly ? 1 : 0)) > 0 && (
+                <span className="bg-[#FF385C] text-white text-[9px] w-4 h-4 rounded-full flex items-center justify-center">
+                  {selectedTypes.length + selectedRatings.length + (isFeaturedOnly ? 1 : 0) + (isCoupleFriendly ? 1 : 0)}
+                </span>
+              )}
+            </button>
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+              aria-label="Sort results"
+              className="bg-white border border-gray-200 text-[#222222] text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-2 rounded-full cursor-pointer hover:bg-gray-50 outline-none max-w-[95px]"
+            >
+              <option value="default">Sort</option>
+              <option value="rating">Top Rated</option>
+              <option value="price-asc">Low Price</option>
+              <option value="price-desc">High Price</option>
+            </select>
+          </div>
         </div>
 
         {/* Filters Scrollable Row */}
-        <div className="flex-grow flex items-center gap-4 overflow-x-auto scrollbar-none py-1">
+        <div className="flex-grow flex items-center gap-2 sm:gap-3 overflow-x-auto scrollbar-none py-0.5">
           {/* Price Slider */}
-          <div className="flex items-center gap-2 bg-gray-50 px-4 py-1.5 rounded-full border border-gray-200 shrink-0">
-            <span className="text-[10px] font-extrabold text-gray-500 uppercase tracking-widest">Max Price</span>
+          <div className="flex items-center gap-2 bg-gray-50 px-3 sm:px-4 py-1.5 rounded-full border border-gray-200 shrink-0">
+            <span className="text-[10px] font-extrabold text-gray-500 uppercase tracking-widest">Max</span>
             <input
               type="range"
               min="2000"
-              max="10000"
-              step="500"
+              max="50000"
+              step="1000"
               value={maxPrice}
               onChange={(e) => setMaxPrice(parseInt(e.target.value))}
-              className="w-24 sm:w-32 h-1 bg-[#222222]/10 rounded-lg appearance-none cursor-pointer accent-[#FF385C]"
+              className="w-20 sm:w-28 h-1 bg-[#222222]/10 rounded-lg appearance-none cursor-pointer accent-[#FF385C]"
             />
             <span className="text-xs font-black text-[#FF385C]">₹{maxPrice.toLocaleString('en-IN')}</span>
           </div>
 
           {/* Guest Selector */}
-          <div className="flex items-center gap-1.5 bg-gray-50 px-3.5 py-1.5 rounded-full border border-gray-200 shrink-0">
+          <div className="flex items-center gap-1.5 bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200 shrink-0">
             <Users className="w-3.5 h-3.5 text-gray-500" />
             <select
               value={guestsCount}
@@ -469,7 +689,7 @@ export default function SearchResults() {
             <button
               key={item.label}
               onClick={() => item.onChange(!item.checked)}
-              className={`px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all border shrink-0 cursor-pointer ${item.checked
+              className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all border shrink-0 cursor-pointer ${item.checked
                   ? 'bg-[#FF385C] text-white border-[#FF385C] shadow-md shadow-[#FF385C]/10'
                   : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                 }`}
@@ -479,14 +699,19 @@ export default function SearchResults() {
           ))}
         </div>
 
-        {/* Actions (Advanced Draw & Sort) */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Desktop Actions (Advanced Draw & Sort) */}
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
           <button
             onClick={() => setShowAdvancedDrawer(true)}
             className="flex items-center gap-1.5 bg-[#222222] hover:bg-gray-800 text-white text-[10px] font-extrabold uppercase tracking-widest px-4 py-2.5 rounded-full transition-colors shadow-md cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>More Filters</span>
+            {(selectedTypes.length + selectedRatings.length + (isFeaturedOnly ? 1 : 0) + (isCoupleFriendly ? 1 : 0)) > 0 && (
+              <span className="bg-[#FF385C] text-white text-[9px] w-4 h-4 rounded-full flex items-center justify-center">
+                {selectedTypes.length + selectedRatings.length + (isFeaturedOnly ? 1 : 0) + (isCoupleFriendly ? 1 : 0)}
+              </span>
+            )}
           </button>
 
           <select
@@ -507,7 +732,7 @@ export default function SearchResults() {
 
         {/* Left pane: Results list */}
         <div
-          className="h-full overflow-y-auto px-6 py-6 w-full"
+          className="h-full overflow-y-auto px-4 sm:px-6 py-4 sm:py-6 w-full"
         >
           {/* Quick Chips bar */}
           <div className="flex gap-2 overflow-x-auto pb-4 mb-4 scrollbar-none shrink-0 border-b border-gray-100">
@@ -523,7 +748,7 @@ export default function SearchResults() {
                     return prev;
                   });
                 }}
-                className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all border shrink-0 ${(chip === 'All' && !activeChip) || activeChip === chip
+                className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all border shrink-0 ${(chip === 'All' && !activeChip) || (activeChip && activeChip.toLowerCase() === chip.toLowerCase())
                     ? 'bg-[#FF385C] text-white border-[#FF385C] shadow-md shadow-[#FF385C]/15'
                     : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                   }`}
@@ -628,6 +853,39 @@ export default function SearchResults() {
         </div>
       )}
 
+      {/* 3b. Mobile Floating Compare Pill above MobileBottomNav */}
+      {compareList.length > 0 && (
+        <div className="fixed bottom-[72px] left-4 right-4 z-30 md:hidden">
+          <div className="bg-[#222222] text-white rounded-2xl px-4 py-3 shadow-2xl border border-white/10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[#FF385C] flex items-center justify-center shrink-0">
+                <GitCompare className="w-4 h-4 text-white" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">
+                  {compareList.length} {compareList.length === 1 ? 'Stay' : 'Stays'} Selected
+                </p>
+                <p className="text-[10px] text-white/60 truncate">Tap compare to view side-by-side</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={clearCompare}
+                className="text-[10px] font-bold uppercase tracking-wider text-white/70 hover:text-white px-2 py-1.5"
+              >
+                Clear
+              </button>
+              <Link
+                to="/compare"
+                className="bg-[#FF385C] hover:bg-[#E61E4D] text-white text-[10px] font-extrabold uppercase tracking-wider px-3.5 py-2 rounded-xl shadow-md"
+              >
+                Compare →
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 4. Desktop Compare Details slide-up Drawer Matrix modal */}
       <AnimatePresence>
         {isCompareExpanded && (
@@ -706,8 +964,14 @@ export default function SearchResults() {
                         <div className="h-10 flex items-center justify-center font-extrabold text-[#222222] text-xs">{item.bedrooms || 2} Bedrooms</div>
                         {/* Rating */}
                         <div className="h-10 flex items-center justify-center font-extrabold text-[#222222] text-xs flex items-center justify-center gap-1">
-                          <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                          <span>{item.rating || '4.5'}</span>
+                          {formatRating(item.rating) ? (
+                            <>
+                              <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                              <span>{formatRating(item.rating)}</span>
+                            </>
+                          ) : (
+                            <span className="text-gray-400 font-normal">None</span>
+                          )}
                         </div>
                         {/* Pool */}
                         <div className="h-10 flex items-center justify-center text-xs">
@@ -764,49 +1028,87 @@ export default function SearchResults() {
       {/* 5. More Filters Advanced Drawer panel */}
       <AnimatePresence>
         {showAdvancedDrawer && (
-          <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex justify-end bg-black/60 backdrop-blur-sm overflow-hidden">
             <div className="absolute inset-0 z-0" onClick={() => setShowAdvancedDrawer(false)} />
 
             <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'tween', duration: 0.3 }}
-              className="relative z-10 w-full max-w-md h-full bg-white shadow-2xl flex flex-col border-l border-gray-200"
+              initial={{ x: '100%', y: 0 }}
+              animate={{ x: 0, y: 0 }}
+              exit={{ x: '100%', y: 0 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              className="relative z-10 w-full max-w-md h-full bg-white shadow-2xl flex flex-col border-l border-gray-200 overflow-hidden"
             >
-              {/* Drawer Header */}
-              <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
-                <h3 className="font-extrabold text-[#222222] text-lg flex items-center gap-2">
-                  <SlidersHorizontal className="w-5 h-5 text-[#FF385C]" />
-                  Advanced Filters
-                </h3>
+              {/* Drawer Header with RED X button on top left */}
+              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0 shadow-sm z-20">
+                <div className="flex items-center gap-3">
+                  {/* RED X button on TOP LEFT */}
+                  <button
+                    onClick={() => setShowAdvancedDrawer(false)}
+                    aria-label="Close filters"
+                    className="w-9 h-9 bg-red-500 hover:bg-red-600 active:scale-95 text-white rounded-full transition-all shadow-md flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <X className="w-5 h-5 stroke-[2.5]" />
+                  </button>
+
+                  <div>
+                    <h3 className="font-extrabold text-[#222222] text-base leading-tight flex items-center gap-1.5">
+                      <SlidersHorizontal className="w-4 h-4 text-[#FF385C]" />
+                      Filters
+                    </h3>
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
+                      {filteredStays.length} matching stays
+                    </p>
+                  </div>
+                </div>
+
                 <button
                   onClick={() => setShowAdvancedDrawer(false)}
-                  className="p-1.5 bg-[#222222]/5 hover:bg-[#222222]/10 text-[#222222] rounded-full transition-colors"
+                  className="text-xs font-extrabold text-gray-500 hover:text-gray-800 transition-colors uppercase tracking-wider px-2 py-1 cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  Close
                 </button>
               </div>
 
               {/* Drawer Body Scroll */}
-              <div className="flex-grow overflow-y-auto px-6 py-6 space-y-8">
+              <div className="flex-grow overflow-y-auto px-6 py-6 space-y-7 scrollbar-thin">
+                {/* Max Price Filter in Drawer as well for mobile ease */}
+                <div className="pb-5 border-b border-gray-100">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest">Max Nightly Price</h4>
+                    <span className="text-sm font-black text-[#FF385C]">₹{maxPrice.toLocaleString('en-IN')}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="2000"
+                    max="50000"
+                    step="1000"
+                    value={maxPrice}
+                    onChange={(e) => setMaxPrice(parseInt(e.target.value))}
+                    className="w-full h-2 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-[#FF385C]"
+                  />
+                  <div className="flex justify-between text-[10px] text-gray-400 font-bold mt-1.5">
+                    <span>₹2,000</span>
+                    <span>₹50,000</span>
+                  </div>
+                </div>
 
                 {/* Stay Type */}
                 <div>
-                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-4">Stay Type</h4>
-                  <div className="grid grid-cols-2 gap-3">
-                    {['Resort', 'Villa', 'Homestay', 'Farmhouse', 'Guest House', 'Agro Tourism', 'Camping', 'Waterpark'].map((type) => {
+                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-3">Stay Type</h4>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {['Resort', 'Villa', 'Homestay', 'Farmhouse', 'Guest House', 'Agro Tourism', 'Camping', 'Waterpark', 'Wedding Lawn', 'Banquet Hall'].map((type) => {
                       const checked = selectedTypes.includes(type);
                       return (
                         <button
                           key={type}
                           onClick={() => toggleTypeFilter(type)}
-                          className={`px-4 py-2.5 rounded-xl border text-xs font-bold text-left transition-all ${checked
-                              ? 'border-[#FF385C] bg-rose-50 text-[#FF385C]'
+                          className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold text-left transition-all cursor-pointer flex items-center justify-between ${checked
+                              ? 'border-[#FF385C] bg-rose-50/80 text-[#FF385C] shadow-sm'
                               : 'border-gray-200 text-[#222222] hover:bg-gray-50'
                             }`}
                         >
-                          {type}
+                          <span>{type}</span>
+                          {checked && <Check className="w-3.5 h-3.5 text-[#FF385C]" />}
                         </button>
                       );
                     })}
@@ -815,16 +1117,16 @@ export default function SearchResults() {
 
                 {/* Star Rating threshold */}
                 <div>
-                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-4">Minimum Rating</h4>
-                  <div className="flex gap-2">
+                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-3">Minimum Rating</h4>
+                  <div className="grid grid-cols-4 gap-2">
                     {[4.8, 4.5, 4.0, 3.5].map((rating) => {
                       const checked = selectedRatings.includes(rating);
                       return (
                         <button
                           key={rating}
                           onClick={() => toggleRatingFilter(rating)}
-                          className={`flex-grow px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1 ${checked
-                              ? 'border-[#FF385C] bg-rose-50 text-[#FF385C]'
+                          className={`px-2 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${checked
+                              ? 'border-[#FF385C] bg-rose-50/80 text-[#FF385C] shadow-sm'
                               : 'border-gray-200 text-[#222222] hover:bg-gray-50'
                             }`}
                         >
@@ -838,11 +1140,11 @@ export default function SearchResults() {
 
                 {/* Additional Specific tags */}
                 <div>
-                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-4">Stays Experience</h4>
-                  <div className="space-y-3">
+                  <h4 className="font-black text-[#222222] text-xs uppercase tracking-widest mb-3">Stays Experience</h4>
+                  <div className="space-y-3 bg-gray-50/80 p-4 rounded-2xl border border-gray-150">
                     {/* Featured */}
-                    <label className="flex items-center justify-between cursor-pointer py-1.5">
-                      <span className="text-xs font-bold text-gray-600">Featured / Premium Stays</span>
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-xs font-bold text-gray-700">Featured / Premium Stays</span>
                       <div className="relative">
                         <input
                           type="checkbox"
@@ -850,14 +1152,14 @@ export default function SearchResults() {
                           onChange={() => setIsFeaturedOnly(!isFeaturedOnly)}
                           className="sr-only"
                         />
-                        <div className={`w-9 h-5 rounded-full transition-colors duration-200 ${isFeaturedOnly ? 'bg-[#FF385C]' : 'bg-gray-200'}`} />
+                        <div className={`w-9 h-5 rounded-full transition-colors duration-200 ${isFeaturedOnly ? 'bg-[#FF385C]' : 'bg-gray-300'}`} />
                         <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${isFeaturedOnly ? 'translate-x-4' : 'translate-x-0'}`} />
                       </div>
                     </label>
 
                     {/* Couple Friendly */}
-                    <label className="flex items-center justify-between cursor-pointer py-1.5">
-                      <span className="text-xs font-bold text-gray-600">Couple Friendly Rooms</span>
+                    <label className="flex items-center justify-between cursor-pointer pt-2 border-t border-gray-200/60">
+                      <span className="text-xs font-bold text-gray-700">Couple Friendly Rooms</span>
                       <div className="relative">
                         <input
                           type="checkbox"
@@ -865,7 +1167,7 @@ export default function SearchResults() {
                           onChange={() => setIsCoupleFriendly(!isCoupleFriendly)}
                           className="sr-only"
                         />
-                        <div className={`w-9 h-5 rounded-full transition-colors duration-200 ${isCoupleFriendly ? 'bg-[#FF385C]' : 'bg-gray-200'}`} />
+                        <div className={`w-9 h-5 rounded-full transition-colors duration-200 ${isCoupleFriendly ? 'bg-[#FF385C]' : 'bg-gray-300'}`} />
                         <div className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${isCoupleFriendly ? 'translate-x-4' : 'translate-x-0'}`} />
                       </div>
                     </label>
@@ -875,18 +1177,18 @@ export default function SearchResults() {
               </div>
 
               {/* Drawer Footer Actions */}
-              <div className="px-6 py-5 border-t border-gray-100 flex items-center gap-4 bg-gray-50/50">
+              <div className="px-6 py-4 border-t border-gray-100 flex items-center gap-3 bg-white shrink-0 shadow-lg z-20 pb-6 md:pb-4">
                 <button
                   onClick={resetAllFilters}
-                  className="flex-1 border border-gray-200 hover:bg-white text-[#222222] font-bold uppercase tracking-widest text-[10px] py-3.5 rounded-xl transition-all cursor-pointer text-center"
+                  className="flex-1 border border-gray-200 hover:bg-gray-50 text-[#222222] font-bold uppercase tracking-widest text-[10px] py-3.5 rounded-xl transition-all cursor-pointer text-center"
                 >
                   Reset All
                 </button>
                 <button
                   onClick={() => setShowAdvancedDrawer(false)}
-                  className="flex-1 bg-[#FF385C] hover:bg-[#E61E4D] text-white font-extrabold uppercase tracking-widest text-[10px] py-3.5 rounded-xl shadow transition-all cursor-pointer text-center"
+                  className="flex-1 bg-[#FF385C] hover:bg-[#E61E4D] text-white font-extrabold uppercase tracking-widest text-[10px] py-3.5 rounded-xl shadow-md transition-all cursor-pointer text-center"
                 >
-                  Apply Filters
+                  Show Stays ({filteredStays.length})
                 </button>
               </div>
             </motion.div>

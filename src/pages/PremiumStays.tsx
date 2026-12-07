@@ -1,9 +1,10 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { ShieldCheck, Star, MapPin, Heart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useUser } from '../context/UserContext';
 import { propertyService, Property } from '../services/propertyService';
+import { analyticsService } from '../services/analyticsService';
+import { formatRating, handleImageError, optimizeImageUrl } from '../lib/utils';
 import SEO from '../components/SEO';
 
 export default function PremiumStays() {
@@ -31,12 +32,43 @@ export default function PremiumStays() {
     fetchStays();
   }, []);
 
+  const premiumSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "ItemList",
+        "name": "Verified Luxury & Premium Stays in Maharashtra",
+        "description": "Handpicked luxury villas, beach resorts, and verified high-quality stays across Maharashtra.",
+        "url": "https://staysearch.in/premium-stays"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://staysearch.in/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Premium Stays",
+            "item": "https://staysearch.in/premium-stays"
+          }
+        ]
+      }
+    ]
+  };
+
   return (
     <div className="pt-24 min-h-screen relative overflow-hidden pb-16 bg-[#0c1a12]">
       <SEO
         title="Verified Premium & Luxury Stays in Maharashtra | StaySearch"
         description="Book official premium approved stays across Maharashtra. Luxury villas, beach resorts, and verified high-quality accommodations with top-notch hygiene standards."
-        keywords="premium resorts Maharashtra, luxury villas Lonavala, boutique hotels Alibaug, luxury stays Maharashtra, high-end farmhouses, verified stays Maharashtra"
+        keywords="premium resorts Maharashtra, luxury villas Lonavala, boutique hotels Alibaug, luxury stays Maharashtra, high-end farmhouses, verified stays Maharashtra, staysearch"
+        canonical="https://staysearch.in/premium-stays"
+        schema={premiumSchema}
       />
       <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-green-500/10 blur-[150px] rounded-full pointer-events-none z-0" />
       <div className="absolute top-[20%] right-0 w-[600px] h-[600px] bg-blue-500/10 blur-[120px] rounded-full pointer-events-none z-0" />
@@ -60,8 +92,10 @@ export default function PremiumStays() {
           </div>
           <div className="lg:w-1/2 relative h-[400px] w-full rounded-3xl overflow-hidden border border-white/10 shadow-2xl">
             <img 
-              src="https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=800&auto=format&fit=crop" 
+              src="https://images.unsplash.com/photo-1566073771259-6a8506099945?q=65&w=700&auto=format&fit=crop" 
               alt="Verified Partner Hospitality Network" 
+              loading="lazy"
+              decoding="async"
               className="absolute inset-0 w-full h-full object-cover z-0"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0c1a12]/90 via-[#0c1a12]/20 to-transparent z-10" />
@@ -80,31 +114,48 @@ export default function PremiumStays() {
           <div className="flex justify-center py-20 text-white/50 font-bold uppercase tracking-widest text-sm">Loading properties...</div>
         ) : stays.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {stays.map((stay, idx) => (
+            {stays.map((stay) => (
             <div
               key={stay.id}
               className="group bg-white/5 backdrop-blur-md rounded-2xl overflow-hidden border border-white/10 hover:bg-white/10 transition-colors shadow-lg flex flex-col"
             >
-              <Link to={`/property/${stay.id}`} className="flex flex-col h-full">
+              <Link
+                to={`/property/${stay.id}`}
+                onClick={() => stay.id && analyticsService.trackPropertyClick(stay.id, stay.title, 'card_click')}
+                className="flex flex-col h-full"
+              >
                 <div className="relative h-56 flex-shrink-0">
                   <img
-                    src={stay.images && stay.images[0] ? stay.images[0] : 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=1200&auto=format&fit=crop'}
+                    src={optimizeImageUrl(stay.images?.[0], 600)}
                     alt={stay.title}
+                    loading="lazy"
+                    decoding="async"
+                    onError={handleImageError}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0c1a12]/80 to-transparent pointer-events-none" />
-                  <div className="absolute top-4 left-4 flex items-center gap-1 bg-green-500/20 backdrop-blur-md border border-green-500/30 text-green-400 px-3 py-1.5 rounded-md text-[10px] font-bold shadow-md uppercase tracking-wider">
-                    <ShieldCheck className="w-4 h-4" />
-                    Verified
-                  </div>
+                  {stay.isVerified === true && (
+                    <div className="absolute top-4 left-4 flex items-center gap-1 bg-green-500/20 backdrop-blur-md border border-green-500/30 text-green-400 px-3 py-1.5 rounded-md text-[10px] font-bold shadow-md uppercase tracking-wider">
+                      <ShieldCheck className="w-4 h-4" />
+                      Verified Stay
+                    </div>
+                  )}
                   <div className="absolute top-4 right-4 z-10">
                     <button
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        toggleFavorite(stay);
+                        toggleFavorite({
+                          id: stay.id || '',
+                          name: stay.title,
+                          location: stay.location,
+                          price: stay.price,
+                          image: stay.images?.[0] || '',
+                          type: stay.type || 'Resort',
+                          rating: stay.rating,
+                        });
                       }}
-                      className="w-8 h-8 rounded-full bg-[#0c1a12]/50 backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors hover:bg-[#0c1a12]/80 shadow-md"
+                      className="w-8 h-8 rounded-full bg-[#0c1a12]/50 backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors hover:bg-[#0c1a12]/80 shadow-md cursor-pointer"
                     >
                       <Heart className={`w-4 h-4 ${stay.id && isFavorite(stay.id) ? 'text-red-500 fill-red-500' : 'text-white/80'}`} />
                     </button>
@@ -124,10 +175,14 @@ export default function PremiumStays() {
                   </div>
 
                   <div className="mt-auto flex items-center justify-between border-t border-white/10 pt-4">
-                    <div className="flex items-center gap-1 text-sm font-bold text-white/80">
-                      <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                      {stay.rating || '4.5'} <span className="text-white/40 font-normal">({Math.floor(Math.random() * 100) + 20})</span>
-                    </div>
+                    {formatRating(stay.rating) ? (
+                      <div className="flex items-center gap-1 text-sm font-bold text-white/80">
+                        <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                        {formatRating(stay.rating)}
+                      </div>
+                    ) : (
+                      <div />
+                    )}
                     <span className="text-[10px] font-bold text-[#FF385C] uppercase tracking-widest bg-orange-400/10 px-3 py-1 rounded-full border border-orange-400/20">
                       View Details
                     </span>

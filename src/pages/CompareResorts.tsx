@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Star, Check, X, GitCompare, Plus, Phone, Eye } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 import { propertyService, Property } from '../services/propertyService';
+import { analyticsService } from '../services/analyticsService';
+import { formatRating, handleImageError, optimizeImageUrl } from '../lib/utils';
 import SEO from '../components/SEO';
 
 export default function CompareResorts() {
@@ -26,12 +28,45 @@ export default function CompareResorts() {
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   };
 
+  const compareSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "StaySearch Resort Comparison Tool",
+        "applicationCategory": "TravelApplication",
+        "description": "Compare resort prices, pool amenities, guest capacity, and inclusions side-by-side across Maharashtra.",
+        "url": "https://staysearch.in/compare",
+        "operatingSystem": "All"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://staysearch.in/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Compare Resorts",
+            "item": "https://staysearch.in/compare"
+          }
+        ]
+      }
+    ]
+  };
+
   return (
     <div className="pt-28 min-h-screen relative overflow-hidden pb-24 bg-[#fafafa] font-sans">
       <SEO
         title="Compare Premium Resorts & Stays in Maharashtra | StaySearch"
         description="Compare prices, amenities, location, ratings, and features of premium resorts and farmhouses in Maharashtra to choose the best stay."
-        keywords="compare resorts Maharashtra, resort comparison tool, hotel prices comparison, compare amenities resorts, best stays comparison"
+        keywords="compare resorts Maharashtra, resort comparison tool, hotel prices comparison, compare amenities resorts, best stays comparison, staysearch"
+        canonical="https://staysearch.in/compare"
+        schema={compareSchema}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
@@ -91,8 +126,9 @@ export default function CompareResorts() {
                     {/* Property Thumbnail */}
                     <div className="h-36 rounded-xl overflow-hidden relative border border-gray-200 bg-gray-100">
                       <img 
-                        src={item.images?.[0] || 'https://images.unsplash.com/photo-1540541338272-34b95baf892a?q=80&w=600&auto=format&fit=crop'} 
+                        src={optimizeImageUrl(item.images?.[0], 600)} 
                         alt={item.title} 
+                        onError={handleImageError}
                         className="w-full h-full object-cover"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent pointer-events-none" />
@@ -115,8 +151,14 @@ export default function CompareResorts() {
 
                     {/* Star Rating */}
                     <div className="h-10 flex items-center justify-center gap-1 text-xs font-bold text-gray-800">
-                      <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                      <span>{(item.rating || 4.5).toFixed(2).replace('.00', '')}</span>
+                      {formatRating(item.rating) ? (
+                        <>
+                          <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                          <span>{formatRating(item.rating)}</span>
+                        </>
+                      ) : (
+                        <span className="text-gray-400 font-normal">None</span>
+                      )}
                     </div>
 
                     {/* Capacity */}
@@ -164,6 +206,7 @@ export default function CompareResorts() {
                         href={getWhatsAppLink(item)}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => item.id && analyticsService.trackPropertyClick(item.id, item.title, 'whatsapp_inquiry')}
                         className="w-full py-2 bg-[#25D366] hover:bg-[#25D366]/90 text-white rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 shadow-sm"
                       >
                         <Phone className="w-3 h-3" />
@@ -172,6 +215,7 @@ export default function CompareResorts() {
                       
                       <Link
                         to={`/property/${item.id}`}
+                        onClick={() => item.id && analyticsService.trackPropertyClick(item.id, item.title, 'card_click')}
                         className="w-full py-2 bg-[#FF385C] hover:bg-[#E61E4D] text-white rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 shadow-sm"
                       >
                         <Eye className="w-3 h-3" />

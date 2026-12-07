@@ -22,17 +22,22 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setDropdownOpen(false);
+  }, [location.pathname]);
+
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-200 py-3.5 shadow-sm">
+    <header className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-lg border-b border-gray-200/80 py-3 md:py-3.5 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
           
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2 group shrink-0">
             <img 
-              src="/staysearch.jpeg" 
+              src="/logostay.jpg" 
               alt="StaySearch Logo" 
-              className="w-8 h-8 rounded-full object-cover border border-gray-200 shadow-sm" 
+              className="w-9 h-9 rounded-xl object-contain border border-gray-200 shadow-sm bg-white p-0.5" 
             />
             <span className="text-xl font-black tracking-tight text-gray-900">
               StaySearch<span className="text-[#FF385C]">.</span>
@@ -55,6 +60,19 @@ export default function Navbar() {
             </Link>
 
             <Link 
+              to="/search" 
+              className={cn(
+                "flex items-center gap-1.5 pb-1 border-b-2 transition-all relative",
+                location.pathname === '/search'
+                  ? "border-[#222222] text-[#222222] font-extrabold"
+                  : "border-transparent text-gray-500 hover:text-gray-900 font-semibold"
+              )}
+            >
+              <span className="text-sm">🏨</span>
+              <span className="text-xs">All Stays</span>
+            </Link>
+
+            <Link 
               to="/destinations" 
               className={cn(
                 "flex items-center gap-1.5 pb-1 border-b-2 transition-all relative",
@@ -64,20 +82,33 @@ export default function Navbar() {
               )}
             >
               <span className="text-sm">📍</span>
-              <span className="text-xs">Destination</span>
+              <span className="text-xs">Destinations</span>
             </Link>
-            
+
             <Link 
-              to="/compare" 
+              to="/premium-stays" 
               className={cn(
-                "flex items-center gap-1.5 pb-1 border-b-2 transition-all relative group",
-                location.pathname === '/compare'
+                "flex items-center gap-1.5 pb-1 border-b-2 transition-all relative",
+                location.pathname === '/premium-stays'
                   ? "border-[#222222] text-[#222222] font-extrabold"
                   : "border-transparent text-gray-500 hover:text-gray-900 font-semibold"
               )}
             >
-              <span className="text-sm">📊</span>
-              <span className="text-xs">Compare Resorts</span>
+              <span className="text-sm">✨</span>
+              <span className="text-xs">Premium</span>
+            </Link>
+
+            <Link 
+              to="/blogs" 
+              className={cn(
+                "flex items-center gap-1.5 pb-1 border-b-2 transition-all relative",
+                location.pathname.startsWith('/blogs')
+                  ? "border-[#222222] text-[#222222] font-extrabold"
+                  : "border-transparent text-gray-500 hover:text-gray-900 font-semibold"
+              )}
+            >
+              <span className="text-sm">📖</span>
+              <span className="text-xs">Guides & Blogs</span>
             </Link>
             
             <Link 
@@ -89,9 +120,6 @@ export default function Navbar() {
                   : "border-transparent text-gray-500 hover:text-gray-900 font-semibold"
               )}
             >
-              <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#FF385C] text-white text-[7px] font-black uppercase px-1.5 py-0.5 rounded-full scale-75 whitespace-nowrap">
-                NEW
-              </span>
               <span className="text-sm">🛎️</span>
               <span className="text-xs">Services</span>
             </Link>
@@ -114,7 +142,7 @@ export default function Navbar() {
               title="Help & Support"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9s2.015-9 4.5-9yM3 9h18M3 15h18" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9s2.015-9 4.5-9 M3 9h18M3 15h18" />
               </svg>
             </Link>
 
@@ -187,17 +215,27 @@ export default function Navbar() {
             </div>
           </div>
 
-          {/* Mobile Menu Toggle */}
-          <button
-            className="md:hidden p-2 text-gray-700"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            {mobileMenuOpen ? (
-              <X className="w-6 h-6 text-gray-900" />
-            ) : (
-              <Menu className="w-6 h-6 text-gray-900" />
-            )}
-          </button>
+          {/* Mobile Quick Search & Menu Toggle */}
+          <div className="flex md:hidden items-center gap-1.5">
+            <Link
+              to="/search"
+              aria-label="Search stays"
+              className="p-2 rounded-full bg-gray-50 border border-gray-200 text-gray-700 hover:text-[#FF385C] active:scale-95 transition-all"
+            >
+              <Search className="w-4 h-4" />
+            </Link>
+            <button
+              className="p-2 text-gray-700 rounded-full hover:bg-gray-100 active:scale-95 transition-all"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Toggle navigation menu"
+            >
+              {mobileMenuOpen ? (
+                <X className="w-6 h-6 text-gray-900" />
+              ) : (
+                <Menu className="w-6 h-6 text-gray-900" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -213,8 +251,10 @@ export default function Navbar() {
             <div className="px-4 py-4 space-y-3 flex flex-col">
               {[
                 { label: 'Homes', to: '/' },
-                { label: 'Destination', to: '/destinations' },
-                { label: 'Compare Resorts', to: '/compare' },
+                { label: 'All Stays', to: '/search' },
+                { label: 'Destinations', to: '/destinations' },
+                { label: 'Premium Stays', to: '/premium-stays' },
+                { label: 'Guides & Blogs', to: '/blogs' },
                 { label: 'Services', to: '/support' },
                 ...(location.pathname === '/admin' ? [{ label: 'Become a Host', to: '/admin' }] : [])
               ].map((item) => (

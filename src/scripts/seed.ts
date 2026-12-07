@@ -13,6 +13,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Lawn & Garden', 'Indoor Games', 'Beach Access'],
     images: ['https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1540541338272-34b95baf892a?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -27,6 +28,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Indoor Games', 'Couple Friendly'],
     images: ['https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -41,6 +43,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'AC', 'Outdoor Dining', 'Near Beach'],
     images: ['https://images.unsplash.com/photo-1584132967334-10e028b03046?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -55,6 +58,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Garden Area', 'Parking'],
     images: ['https://r1imghtlak.mmtcdn.com/f23b0de45a9f11e9b13f0242ac110004.jpeg', 'https://images.unsplash.com/photo-1542314831-c6a4d14d8c53?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -69,6 +73,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Cottages', 'Kids Area'],
     images: ['https://r1imghtlak.mmtcdn.com/9f1c44b0-7561-44a4-bc0b-2cdad4437cc9.jpg', 'https://images.unsplash.com/photo-1582719508461-905c673771fd?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -83,6 +88,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Barbecue', 'Cottages'],
     images: ['https://r1imghtlak.mmtcdn.com/f23b0de45a9f11e9b13f0242ac110004.jpeg', 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -97,6 +103,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Modern Rooms', 'Beach Access'],
     images: ['https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1448375003491-6b2b77a56133?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -111,6 +118,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'Breakfast', 'Parking'],
     images: ['https://images.unsplash.com/photo-1470770841072-f978cf4d019e?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString()
   },
@@ -125,6 +133,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'AC', 'Lawn & Garden', 'Kitchen', 'Valley View'],
     images: ['https://images.unsplash.com/photo-1580587771525-78b9dba3b914?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1613977257363-707ba9348227?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString(),
     isFeatured: true
@@ -140,6 +149,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Swimming Pool', 'Restaurant', 'AC', 'Hill View', 'Parking'],
     images: ['https://images.unsplash.com/photo-1540541338272-34b95baf892a?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString(),
     isFeatured: true
@@ -155,6 +165,7 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'AC', 'Kitchen', 'Barbecue', 'Private Garden', 'Pet Friendly'],
     images: ['https://images.unsplash.com/photo-1510798831971-661eb04b3739?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString(),
     isFeatured: true
@@ -170,6 +181,61 @@ export const MOCK_PROPERTIES = [
     amenities: ['Free WiFi', 'Plunge Pool', 'AC', 'Home Cooked Food', 'Balcony', 'Indoor Games'],
     images: ['https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop'],
     availability: true,
+    isVerified: false,
+    ownerId: 'admin_user_id',
+    createdAt: new Date().toISOString(),
+    isFeatured: true
+  },
+  {
+    id: 'prop-13',
+    title: 'Suvidha Villa',
+    location: 'Kelva Beach, Palghar',
+    description: 'A beautiful 100% Pure Veg luxury villa offering peaceful stays, private pool, lush green gardens, and pure vegetarian cuisine near the beach.',
+    price: 6500,
+    rating: 4.8,
+    type: 'Villa',
+    isPureVeg: true,
+    foodType: 'Veg',
+    amenities: ['Free WiFi', 'Swimming Pool', 'AC', '100% Pure Veg', 'Lawn & Garden', 'Near Beach'],
+    images: ['https://images.unsplash.com/photo-1580587771525-78b9dba3b914?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=1200&auto=format&fit=crop'],
+    availability: true,
+    isVerified: true,
+    ownerId: 'admin_user_id',
+    createdAt: new Date().toISOString(),
+    isFeatured: true
+  },
+  {
+    id: 'prop-14',
+    title: 'Sukoon Glamping',
+    location: 'Lonavala Hills, Lonavala',
+    description: 'Experience tranquil nature glamping with luxury tents, campfire evenings, panoramic valley views, and 100% pure veg organic meals.',
+    price: 4500,
+    rating: 4.7,
+    type: 'Camping',
+    isPureVeg: true,
+    foodType: 'Veg',
+    amenities: ['Free WiFi', 'Campfire', '100% Pure Veg', 'Valley View', 'Outdoor Dining', 'Pet Friendly'],
+    images: ['https://images.unsplash.com/photo-1510798831971-661eb04b3739?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?q=80&w=1200&auto=format&fit=crop'],
+    availability: true,
+    isVerified: false,
+    ownerId: 'admin_user_id',
+    createdAt: new Date().toISOString(),
+    isFeatured: true
+  },
+  {
+    id: 'prop-15',
+    title: 'Pearl Villa',
+    location: 'Varsoli Beach, Alibaug',
+    description: 'An elegant private pool villa dedicated exclusively to 100% Pure Veg stays. Features air-conditioned suites, private pool, and gazebo.',
+    price: 8500,
+    rating: 4.9,
+    type: 'Villa',
+    isPureVeg: true,
+    foodType: 'Veg',
+    amenities: ['Free WiFi', 'Private Pool', 'AC', '100% Pure Veg', 'Gazebo', 'Kitchen'],
+    images: ['https://images.unsplash.com/photo-1613977257363-707ba9348227?q=80&w=1200&auto=format&fit=crop', 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop'],
+    availability: true,
+    isVerified: true,
     ownerId: 'admin_user_id',
     createdAt: new Date().toISOString(),
     isFeatured: true

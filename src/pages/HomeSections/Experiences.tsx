@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { 
   Landmark, 
@@ -101,13 +100,7 @@ export default function Experiences() {
           {experiences.map((exp, idx) => {
             const IconComponent = exp.icon;
             return (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.4, delay: idx * 0.05 }}
-              >
+              <div key={idx}>
                 <Link
                   to={`/search?category=${exp.query}`}
                   className="group block p-6 bg-white border border-[#091a11]/10 rounded-2xl shadow-sm hover:shadow-xl hover:border-rose-500/30 transition-all duration-300 h-full relative overflow-hidden"
@@ -132,7 +125,7 @@ export default function Experiences() {
                     </div>
                   </div>
                 </Link>
-              </motion.div>
+              </div>
             );
           })}
         </div>

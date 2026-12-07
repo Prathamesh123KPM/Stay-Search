@@ -29,9 +29,28 @@ interface UserContextType {
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
+const GUEST_FAVORITES_KEY = 'staysearch_guest_favorites';
+
+function readGuestFavorites(): FavoriteProperty[] {
+  try {
+    const raw = localStorage.getItem(GUEST_FAVORITES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeGuestFavorites(list: FavoriteProperty[]) {
+  try {
+    localStorage.setItem(GUEST_FAVORITES_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function UserProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [favorites, setFavorites] = useState<FavoriteProperty[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteProperty[]>(() => readGuestFavorites());
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [compareList, setCompareList] = useState<Property[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -41,7 +60,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
       setLoadingData(true);
       try {
         const userFavorites = await authService.getFavorites(user.uid);
-        setFavorites(userFavorites);
+        const guestFavorites = readGuestFavorites();
+        if (guestFavorites.length > 0) {
+          const merged = [...userFavorites];
+          guestFavorites.forEach((gf) => {
+            if (!merged.some((uf) => uf.id === gf.id)) merged.push(gf);
+          });
+          setFavorites(merged);
+          await authService.updateFavorites(user.uid, merged);
+          writeGuestFavorites([]);
+        } else {
+          setFavorites(userFavorites);
+        }
         
         const userBookings = await bookingService.getBookingsByUser(user.uid);
         setBookings(userBookings);
@@ -51,7 +81,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         setLoadingData(false);
       }
     } else {
-      setFavorites([]);
+      setFavorites(readGuestFavorites());
       setBookings([]);
       setLoadingData(false);
     }
@@ -62,21 +92,20 @@ export function UserProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const toggleFavorite = async (property: FavoriteProperty) => {
-    if (!user || !user.uid) return;
-    
-    let updatedFavorites;
-    if (favorites.some(fav => fav.id === property.id)) {
-      updatedFavorites = favorites.filter(fav => fav.id !== property.id);
-    } else {
-      updatedFavorites = [...favorites, property];
-    }
-    
+    const updatedFavorites = favorites.some(fav => fav.id === property.id)
+      ? favorites.filter(fav => fav.id !== property.id)
+      : [...favorites, property];
+
     setFavorites(updatedFavorites);
-    // Persist to Firestore
-    try {
-      await authService.updateFavorites(user.uid, updatedFavorites);
-    } catch (e) {
-      console.error("Failed to update favorites", e);
+
+    if (user && user.uid) {
+      try {
+        await authService.updateFavorites(user.uid, updatedFavorites);
+      } catch (e) {
+        console.error("Failed to update favorites", e);
+      }
+    } else {
+      writeGuestFavorites(updatedFavorites);
     }
   };
 

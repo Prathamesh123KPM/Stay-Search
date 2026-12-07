@@ -3,18 +3,19 @@ import { Search, MapPin, X, Home as HomeIcon, Compass, Calendar, Users } from 'l
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { propertyService, Property } from '../../services/propertyService';
+import { cleanLocation, normalizeSearchText, propertyMatchesQuery } from '../../lib/location';
 
 const locations = [
   'Kelva Beach', 'Palghar', 'Dahanu', 'Jawhar', 'Bordi', 'Saphale', 'Wada', 
-  'Lonavala', 'Mahabaleshwar', 'Alibaug', 'Matheran', 'Igatpuri', 'Karjat'
+  'Lonavala', 'Mahabaleshwar', 'Alibaug', 'Matheran', 'Igatpuri', 'Karjat', 'Boisar'
 ];
 
 const quickFilters = [
-  { name: 'Beachfront', icon: '🏖️', query: 'Beach' },
-  { name: 'Hills & Valleys', icon: '⛰️', query: 'Hills' },
-  { name: 'Farmhouses', icon: '🚜', query: 'Farm' },
-  { name: 'Luxury Villas', icon: '💎', query: 'Luxury' },
-  { name: 'Family Resorts', icon: '👥', query: 'Family' },
+  { name: 'Tourist Attractions', icon: '🏖️', query: 'Beach' },
+  { name: 'Upcoming Tours', icon: '⛰️', query: 'Hills' },
+  { name: 'Transportation Services', icon: '🚗', query: 'Farm' },
+  { name: 'Corporate Events', icon: '💼', query: 'Luxury' },
+  { name: 'Destination Wedding', icon: '💒', query: 'Family' },
 ];
 
 const popularDestinations = ['Kelva Beach', 'Lonavala', 'Alibaug', 'Igatpuri', 'Karjat'];
@@ -52,20 +53,25 @@ export default function Hero() {
   }, []);
 
   useEffect(() => {
-    const queryStr = location.trim().toLowerCase();
+    const rawQuery = location.trim();
+    const queryStr = normalizeSearchText(rawQuery);
     const allUniqueLocations = Array.from(new Set([
       ...locations,
-      ...properties.map(p => p.location.split(',').map(s => s.trim())).flat()
+      ...properties.map(p => cleanLocation(p.location).split(',').map(s => s.trim())).flat()
     ])).filter(Boolean);
 
     if (queryStr.length > 0) {
-      const matchedLocs = allUniqueLocations.filter(loc => 
-        loc.toLowerCase().includes(queryStr)
-      );
+      const isKelvaQuery = queryStr === 'kelva' || queryStr === 'kelwa' || queryStr === 'kelva beach' || queryStr === 'kelwa beach';
+
+      const matchedLocs = allUniqueLocations.filter(loc => {
+        const normLoc = normalizeSearchText(loc);
+        if (normLoc.includes(queryStr) || queryStr.includes(normLoc)) return true;
+        if (isKelvaQuery && normLoc.includes('kelva')) return true;
+        return false;
+      });
+
       const matchedProps = properties.filter(prop => 
-        prop.title.toLowerCase().includes(queryStr) ||
-        prop.location.toLowerCase().includes(queryStr) ||
-        (prop.type && prop.type.toLowerCase().includes(queryStr))
+        propertyMatchesQuery(prop, rawQuery)
       );
       setFilteredLocs(matchedLocs);
       setFilteredProps(matchedProps);
@@ -87,7 +93,7 @@ export default function Hero() {
   };
 
   return (
-    <div className="relative bg-[#fafafa] pt-32 pb-16 md:pt-36 md:pb-20 lg:pt-40 lg:pb-24 border-b border-gray-200 overflow-hidden flex flex-col justify-center items-center">
+    <div className="relative bg-[#fafafa] pt-24 pb-10 sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-20 border-b border-gray-200 overflow-hidden flex flex-col justify-center items-center">
       
       {/* Background Cartography Accents */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] border border-gray-200/40 rounded-full pointer-events-none z-0" />
@@ -97,30 +103,22 @@ export default function Hero() {
       <div className="absolute top-8 left-12 w-64 h-64 bg-rose-500/5 blur-[90px] rounded-full pointer-events-none" />
       <div className="absolute bottom-4 right-12 w-72 h-72 bg-amber-500/5 blur-[120px] rounded-full pointer-events-none" />
 
-      {/* Floating abstract widgets with Framer Motion */}
-      <motion.div 
-        animate={{ y: [0, -10, 0] }}
-        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute top-[25%] right-[10%] p-3.5 bg-white border border-gray-200 rounded-2xl pointer-events-none hidden lg:block shadow-md z-0"
-      >
+      {/* Decorative Floating Preview Badges */}
+      <div className="absolute top-[25%] right-[10%] p-3.5 bg-white border border-gray-200 rounded-2xl pointer-events-none hidden lg:block shadow-md z-0">
         <div className="flex items-center gap-1.5 mb-1">
           <div className="w-1.5 h-1.5 rounded-full bg-rose-500" />
           <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Alibaug Villa</span>
         </div>
         <span className="text-xs text-gray-900 font-extrabold">₹11,500 <span className="text-[8px] font-normal text-gray-400">/ night</span></span>
-      </motion.div>
+      </div>
 
-      <motion.div 
-        animate={{ y: [0, 10, 0] }}
-        transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute bottom-[20%] left-[8%] p-3.5 bg-white border border-gray-200 rounded-2xl pointer-events-none hidden lg:block shadow-md z-0"
-      >
+      <div className="absolute bottom-[20%] left-[8%] p-3.5 bg-white border border-gray-200 rounded-2xl pointer-events-none hidden lg:block shadow-md z-0">
         <div className="flex items-center gap-1.5 mb-1">
           <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
           <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Lonavala Cabin</span>
         </div>
         <span className="text-xs text-gray-900 font-extrabold">₹6,200 <span className="text-[8px] font-normal text-gray-400">/ night</span></span>
-      </motion.div>
+      </div>
 
       <div className="relative z-10 w-full max-w-4xl mx-auto px-4 text-center flex flex-col items-center gap-5">
         
@@ -216,13 +214,16 @@ export default function Hero() {
                             {filteredProps.map((prop) => (
                               <button
                                 key={prop.id}
+                                type="button"
                                 onClick={() => {
-                                  navigate(`/property/${prop.id}`);
+                                  setLocation(prop.title);
+                                  const guestParam = guests ? `&guests=${guests}` : '';
+                                  navigate(`/search?dest=${encodeURIComponent(prop.title)}${guestParam}`);
                                   setShowSuggestions(false);
                                 }}
-                                className="w-full px-5 py-2.5 hover:bg-gray-50 flex items-center gap-3 transition-colors text-left font-bold text-sm text-gray-800"
+                                className="w-full px-5 py-2.5 hover:bg-gray-50 flex items-center gap-3 transition-colors text-left font-bold text-sm text-gray-800 cursor-pointer"
                               >
-                                <HomeIcon className="w-4 h-4 text-gray-400" />
+                                <HomeIcon className="w-4 h-4 text-[#FF385C]" />
                                 <div className="flex-1 min-w-0">
                                   <span className="block truncate leading-tight font-extrabold">{prop.title}</span>
                                   <span className="text-[10px] text-gray-400 font-medium leading-none block mt-0.5">{prop.location}</span>
@@ -271,26 +272,26 @@ export default function Hero() {
         </div>
 
         {/* Category Icons Slider */}
-        <div className="w-full flex flex-col gap-3 items-center mt-4 z-10 border-t border-gray-200/60 pt-6">
-          <div className="flex flex-wrap justify-center gap-8 md:gap-10">
+        <div className="w-full flex flex-col gap-3 items-center mt-2 sm:mt-4 z-10 border-t border-gray-200/60 pt-5 sm:pt-6">
+          <div className="flex overflow-x-auto sm:flex-wrap sm:justify-center gap-5 sm:gap-8 md:gap-10 w-full px-2 pb-1 scrollbar-none snap-x">
             {quickFilters.map((filter) => (
-              <motion.button
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.95 }}
+              <button
                 key={filter.name}
-                onClick={() => handleQuickFilter(filter.query)}
-                className="flex flex-col items-center gap-1.5 pb-2 border-b-2 border-transparent hover:border-gray-300 hover:text-gray-900 text-gray-500 font-semibold transition-all cursor-pointer px-1"
+                type="button"
+                onClick={() => navigate(`/search?dest=${encodeURIComponent(filter.query)}`)}
+                className="flex flex-col items-center gap-1.5 pb-2 border-b-2 border-transparent hover:border-[#FF385C] text-gray-500 hover:text-gray-900 font-semibold transition-all cursor-pointer px-2 hover:scale-105 active:scale-95 group shrink-0 snap-start"
+                title={`Explore ${filter.name}`}
               >
-                <span className="text-2xl">{filter.icon}</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider">{filter.name}</span>
-              </motion.button>
+                <span className="text-2xl transition-transform group-hover:scale-110">{filter.icon}</span>
+                <span className="text-[10px] uppercase font-bold tracking-wider group-hover:text-[#FF385C] transition-colors whitespace-nowrap">{filter.name}</span>
+              </button>
             ))}
           </div>
         </div>
 
         {/* On-Page SEO Descriptive Keywords Block */}
-        <p className="text-gray-500 text-xs max-w-xl mx-auto leading-relaxed mt-6 z-10 px-4 font-normal text-center select-none">
-          Compare and book from the best collection of <strong className="text-gray-700 font-semibold">Maharashtra resorts</strong>, beachfront cottages, <strong className="text-gray-700 font-semibold">Lonavala villas</strong>, <strong className="text-gray-700 font-semibold">Palghar beach stays</strong>, and farmhouses near Mumbai and Pune. Get direct rates, verified amenities, and commission-free hospitality.
+        <p className="text-gray-500 text-xs max-w-2xl mx-auto leading-relaxed mt-6 z-10 px-4 font-normal text-center select-none">
+          Discover premium venues for <strong className="text-gray-700 font-semibold">corporate events</strong>, stunning locations for <strong className="text-gray-700 font-semibold">destination weddings</strong>. Join curated upcoming tours and arrange seamless <strong className="text-gray-700 font-semibold">transportation services</strong> across the region, all with direct rates, verified amenities, and 100% direct bookings with zero hidden charges.
         </p>
 
       </div>

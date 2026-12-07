@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /pradeep
+Disallow: /dashboard
+
+# Host
+Host: staysearch.in
+
+# Sitemaps
+Sitemap: https://staysearch.in/sitemap.xml

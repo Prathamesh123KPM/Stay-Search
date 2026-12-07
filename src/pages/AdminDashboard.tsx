@@ -5,13 +5,17 @@ import {
   ShieldAlert, Users, Home, Calendar, Plus, Database, X as XIcon, 
   Star, MapPin, Phone, Clock, Utensils, Heart, Sparkles, Check, 
   Trash2, Edit3, CheckCircle, AlertTriangle, Eye, EyeOff, Search, Layers, ShieldCheck,
-  Upload, Key, RefreshCw, Globe, Instagram
+  Upload, Key, RefreshCw, Globe, Instagram, BarChart3, MousePointerClick
 } from 'lucide-react';
 import { propertyService, Property } from '../services/propertyService';
 import { bookingService, Booking } from '../services/bookingService';
+import { analyticsService, PropertyAnalytics } from '../services/analyticsService';
+import ResortAnalyticsPanel from '../components/admin/ResortAnalyticsPanel';
 import { seedDatabase } from '../scripts/seed';
 import { storage } from '../firebase/config';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { cleanLocation, propertyMatchesQuery } from '../lib/location';
+import { formatRating } from '../lib/utils';
 import SEO from '../components/SEO';
 
 const AVAILABLE_AMENITIES = [
@@ -25,11 +29,16 @@ const AVAILABLE_AMENITIES = [
 export default function AdminDashboard({ isPradeep = false }: { isPradeep?: boolean }) {
   const { user, userRole, loading } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'properties' | 'bookings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'properties' | 'bookings'>('overview');
   
   const [properties, setProperties] = useState<Property[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [analyticsMap, setAnalyticsMap] = useState<Record<string, PropertyAnalytics>>({});
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'visible' | 'hidden'>('all');
+  const [bulkLocation, setBulkLocation] = useState<string>('');
+  const [isBulkUpdating, setIsBulkUpdating] = useState<boolean>(false);
 
   // Password Lock state
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
@@ -53,11 +62,12 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
     amenities: [] as string[],
     images: ['', '', '', ''], // 4 slots for images
     type: 'Resort',
-    rating: 4.5,
+    rating: '' as number | string,
     contactNumber: '919987091858',
     mapsUrl: '',
     isVerified: true,
     isFeatured: false,
+    isHidden: false,
     maxGuests: 4,
     bedrooms: 2,
     bathrooms: 2,
@@ -108,7 +118,7 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
     localStorage.setItem('staysearch_imgbb_api_key', key);
   };
 
-  const compressAndConvertToBase64 = (file: File): Promise<string> => {
+  const compressImageBlob = (file: File): Promise<Blob> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
@@ -117,8 +127,8 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
         img.src = event.target?.result as string;
         img.onload = () => {
           const canvas = document.createElement('canvas');
-          const MAX_WIDTH = 1000;
-          const MAX_HEIGHT = 750;
+          const MAX_WIDTH = 900;
+          const MAX_HEIGHT = 675;
           let width = img.width;
           let height = img.height;
 
@@ -134,21 +144,50 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
             }
           }
 
-          canvas.width = width;
-          canvas.height = height;
+          canvas.width = Math.round(width);
+          canvas.height = Math.round(height);
           const ctx = canvas.getContext('2d');
           if (!ctx) {
             reject(new Error("Failed to initialize canvas context"));
             return;
           }
-          ctx.drawImage(img, 0, 0, width, height);
-          const base64 = canvas.toDataURL('image/jpeg', 0.65);
-          resolve(base64);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(blob);
+              } else {
+                reject(new Error("Failed to compress image"));
+              }
+            },
+            'image/jpeg',
+            0.62
+          );
         };
         img.onerror = (err) => reject(err);
       };
       reader.onerror = (err) => reject(err);
     });
+  };
+
+  const compressAndConvertToBase64 = async (file: File): Promise<string> => {
+    const blob = await compressImageBlob(file);
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = (err) => reject(err);
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  const compressUploadFile = async (file: File): Promise<File> => {
+    try {
+      const blob = await compressImageBlob(file);
+      const baseName = file.name.replace(/\.[^.]+$/, '');
+      return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
@@ -179,12 +218,12 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
           return next;
         });
       } else if (uploadMethod === 'firebase') {
-        // 2. Firebase Storage upload
+        // 2. Firebase Storage upload (pre-compressed JPEG)
+        const compressedFile = await compressUploadFile(file);
         try {
-          const fileExtension = file.name.split('.').pop();
-          const fileName = `property_${Date.now()}_${index}.${fileExtension}`;
+          const fileName = `property_${Date.now()}_${index}.jpg`;
           const storageRef = ref(storage, `properties/${fileName}`);
-          const uploadTask = uploadBytesResumable(storageRef, file);
+          const uploadTask = uploadBytesResumable(storageRef, compressedFile);
 
           await new Promise<void>((resolve, reject) => {
             uploadTask.on('state_changed',
@@ -214,17 +253,18 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
           // If we have an ImgBB key, we can auto fallback, else throw
           if (imgbbApiKey.trim()) {
             setUploadError("Firebase Storage failed (CORS / Rule block). Attempting ImgBB fallback...");
-            downloadURL = await uploadToImgBB(file, index);
+            downloadURL = await uploadToImgBB(compressedFile, index);
           } else {
             throw new Error(`Firebase Storage upload failed due to CORS policies or missing permissions. Please set up Firebase Storage CORS / rules or use the free ImgBB API instead.`);
           }
         }
       } else {
-        // 3. ImgBB Upload
+        // 3. ImgBB Upload (pre-compressed JPEG)
         if (!imgbbApiKey.trim()) {
           throw new Error("Please enter your ImgBB API key to upload images, or select Firebase Storage.");
         }
-        downloadURL = await uploadToImgBB(file, index);
+        const compressedFile = await compressUploadFile(file);
+        downloadURL = await uploadToImgBB(compressedFile, index);
       }
 
       if (downloadURL) {
@@ -296,12 +336,38 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
 
   const loadData = async () => {
     try {
-      const p = await propertyService.getAllProperties();
+      setAnalyticsLoading(true);
+      const [p, b, a] = await Promise.all([
+        propertyService.getAllProperties(true),
+        bookingService.getAllBookings(),
+        analyticsService.getAllAnalytics(),
+      ]);
       setProperties(p);
-      const b = await bookingService.getAllBookings();
       setBookings(b);
+      setAnalyticsMap(a);
     } catch (e) {
       console.error("Failed to load admin data", e);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const refreshAnalytics = async () => {
+    try {
+      setAnalyticsLoading(true);
+      const a = await analyticsService.getAllAnalytics();
+      setAnalyticsMap(a);
+    } catch (e) {
+      console.error("Failed to refresh analytics", e);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const handleResetPropertyStats = async (propertyId: string, title: string) => {
+    if (window.confirm(`Reset all recorded clicks and visitor stats for "${title}"?`)) {
+      await analyticsService.resetAnalytics(propertyId);
+      await refreshAnalytics();
     }
   };
 
@@ -340,17 +406,19 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
 
       setFormData({
         title: property.title,
-        location: property.location,
+        location: cleanLocation(property.location),
         description: property.description,
         price: property.price,
         amenities: property.amenities || [],
         images: imgs.slice(0, 4),
         type: property.type || 'Resort',
-        rating: property.rating ?? 4.5,
+        rating: property.rating !== undefined ? property.rating : '',
         contactNumber: property.contactNumber || '919987091858',
         mapsUrl: property.mapsUrl || '',
-        isVerified: property.isVerified !== false,
+        isVerified: property.isVerified === true,
+        isPureVeg: !!property.isPureVeg,
         isFeatured: !!property.isFeatured,
+        isHidden: !!property.isHidden,
         maxGuests: property.maxGuests || 4,
         bedrooms: property.bedrooms || 2,
         bathrooms: property.bathrooms || 2,
@@ -372,11 +440,13 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
         amenities: [],
         images: ['', '', '', ''],
         type: 'Resort',
-        rating: 4.5,
+        rating: '',
         contactNumber: '919987091858',
         mapsUrl: '',
         isVerified: true,
+        isPureVeg: false,
         isFeatured: false,
+        isHidden: false,
         maxGuests: 4,
         bedrooms: 2,
         bathrooms: 2,
@@ -401,18 +471,20 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
       const rules = formData.rulesInput.split(',').map(s => s.trim()).filter(Boolean);
 
       const newPropData = {
-        title: formData.title,
-        location: formData.location,
-        description: formData.description,
+        title: formData.title.trim(),
+        location: cleanLocation(formData.location),
+        description: formData.description.trim(),
         price: Number(formData.price),
         amenities: formData.amenities,
         images: activeImages.length > 0 ? activeImages : ['https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=1200&auto=format&fit=crop'],
         type: formData.type,
-        rating: Number(formData.rating),
+        ...(formData.rating !== '' && !isNaN(Number(formData.rating)) ? { rating: Number(formData.rating) } : {}),
         contactNumber: formData.contactNumber,
         mapsUrl: formData.mapsUrl,
         isVerified: formData.isVerified,
+        isPureVeg: formData.isPureVeg,
         isFeatured: formData.isFeatured,
+        isHidden: formData.isHidden,
         maxGuests: Number(formData.maxGuests),
         bedrooms: Number(formData.bedrooms),
         bathrooms: Number(formData.bathrooms),
@@ -439,6 +511,37 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
       alert("Failed to save property. See console for details.");
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const handleToggleVisibility = async (id: string, currentIsHidden: boolean) => {
+    try {
+      await propertyService.togglePropertyVisibility(id, !currentIsHidden);
+      loadData();
+    } catch (e) {
+      console.error("Failed to toggle property visibility", e);
+    }
+  };
+
+  const handleBulkVisibility = async (hide: boolean) => {
+    if (!bulkLocation) return;
+    const actionText = hide ? "HIDE" : "UNHIDE";
+    const matchingCount = displayProperties.filter(p => 
+      propertyMatchesQuery(p, bulkLocation)
+    ).length;
+
+    if (window.confirm(`Are you sure you want to ${actionText} all ${matchingCount} resort(s) in "${bulkLocation}"?`)) {
+      setIsBulkUpdating(true);
+      try {
+        const updatedCount = await propertyService.bulkToggleVisibilityByLocation(bulkLocation, hide);
+        alert(`Successfully ${hide ? 'hidden' : 'unhidden'} ${updatedCount} resort(s) matching "${bulkLocation}"!`);
+        loadData();
+      } catch (e) {
+        console.error("Bulk visibility error", e);
+        alert("Failed to perform bulk operation. See console for details.");
+      } finally {
+        setIsBulkUpdating(false);
+      }
     }
   };
 
@@ -473,11 +576,25 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
       })
     : bookings;
 
-  const filteredProperties = displayProperties.filter(p => 
-    p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (p.type && p.type.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const hiddenProperties = displayProperties.filter(p => !!p.isHidden);
+  const visibleProperties = displayProperties.filter(p => !p.isHidden);
+
+  const filteredProperties = displayProperties.filter(p => {
+    const matchesSearch = propertyMatchesQuery(p, searchTerm);
+
+    if (!matchesSearch) return false;
+    if (visibilityFilter === 'visible') return !p.isHidden;
+    if (visibilityFilter === 'hidden') return !!p.isHidden;
+    return true;
+  });
+
+  const uniqueLocations: string[] = Array.from(
+    new Set<string>(
+      displayProperties
+        .flatMap(p => cleanLocation(p.location || '').split(',').map(s => s.trim()))
+        .filter((b): b is string => Boolean(b) && b.length > 2)
+    )
+  ).sort();
 
   if (loading) {
     return (
@@ -495,6 +612,7 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
           title={isPradeep ? "Manager Portal (Pradeep) | StaySearch" : "Admin Dashboard | StaySearch Portal"}
           description={isPradeep ? "Manage your uploaded resorts and homestays on StaySearch." : "Manage bookings, properties, and payouts on StaySearch."}
           keywords={isPradeep ? "staysearch manager, pradeep portal, staysearch admin" : "staysearch dashboard, resort manager portal, staysearch admin"}
+          canonical="https://staysearch.in/admin"
           robots="noindex, nofollow"
         />
         <div className="min-h-screen pt-36 pb-16 bg-[#fafafa] relative overflow-hidden flex flex-col items-center justify-center">
@@ -505,9 +623,9 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
           <div className="bg-white border border-gray-200 shadow-md p-8 rounded-[2.5rem] shadow-2xl space-y-6">
             <div className="text-center">
               <img 
-                src="/staysearch.jpeg" 
+                src="/logostay.jpg" 
                 alt="StaySearch Logo" 
-                className="w-16 h-16 rounded-2xl object-cover mx-auto mb-4 shadow-lg shadow-[#FF385C]/20 border border-gray-200" 
+                className="w-16 h-16 rounded-2xl object-contain mx-auto mb-4 shadow-lg shadow-[#FF385C]/20 border border-gray-200 bg-white p-1" 
               />
               <h2 className="text-2xl font-black text-[#222222]">{isPradeep ? "Manager Access" : "Administrator Access"}</h2>
               <p className="text-[#222222]/50 text-xs mt-1 uppercase tracking-widest font-bold">
@@ -550,7 +668,7 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
 
               <button 
                 type="submit" 
-                className="w-full bg-[#FF385C] hover:bg-[#FF385C]/90 text-[#222222] py-3.5 rounded-xl font-bold uppercase tracking-widest text-[10px] transition-colors cursor-pointer border border-[#FF385C]/50 shadow-lg shadow-[#FF385C]/15"
+                className="w-full bg-[#FF385C] hover:bg-[#E61E4D] text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-xs transition-colors cursor-pointer shadow-lg shadow-[#FF385C]/20"
               >
                 Authenticate
               </button>
@@ -568,9 +686,10 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
         title={isPradeep ? "Manager Portal (Pradeep) | StaySearch" : "Admin Dashboard | StaySearch Portal"}
         description={isPradeep ? "Manage your uploaded resorts and homestays on StaySearch." : "Manage bookings, properties, and payouts on StaySearch."}
         keywords={isPradeep ? "staysearch manager, pradeep portal, staysearch admin" : "staysearch dashboard, resort manager portal, staysearch admin"}
+        canonical="https://staysearch.in/admin"
         robots="noindex, nofollow"
       />
-      <div className="pt-36 min-h-screen relative overflow-hidden pb-16 bg-[#fafafa]">
+      <div className="pt-24 md:pt-32 min-h-screen relative overflow-hidden pb-20 bg-[#fafafa]">
         {/* Glow Effects */}
         <div className="absolute top-0 right-0 w-[500px] h-[500px] hidden" />
         <div className="absolute bottom-0 left-0 w-[400px] h-[400px] hidden" />
@@ -578,26 +697,26 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           
           {/* Header Banner */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12 p-8 bg-white border border-gray-200 shadow-md rounded-[2rem] p-8">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 mb-6 md:mb-10 p-5 sm:p-8 bg-white border border-gray-200 shadow-sm rounded-3xl">
+            <div className="flex items-center gap-3.5 sm:gap-4">
               <img 
-                src="/staysearch.jpeg" 
+                src="/logostay.jpg" 
                 alt="StaySearch Logo" 
-                className="w-14 h-14 rounded-2xl object-cover shadow-lg shadow-[#FF385C]/20 border border-gray-200" 
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-contain shadow-md border border-gray-200 bg-white p-1 shrink-0" 
               />
-              <div>
-                <h1 className="text-3xl font-extrabold tracking-tight text-[#222222] flex items-center gap-2">
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-[#222222] flex items-center gap-2 flex-wrap">
                   {isPradeep ? "Manager Portal" : "Admin Portal"}
-                  <span className="text-xs bg-[#FF385C]/20 text-[#FF385C] border border-[#FF385C]/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-widest">
+                  <span className="text-[10px] sm:text-xs bg-[#FF385C]/10 text-[#FF385C] border border-[#FF385C]/25 px-2.5 py-0.5 rounded-full font-bold uppercase tracking-widest">
                     {isPradeep ? "Pradeep's Stays" : "Verified Stays Manager"}
                   </span>
                 </h1>
-                <p className="text-[#222222]/50 text-xs mt-1 uppercase tracking-widest font-bold">
-                  {isPradeep ? "Manage your uploaded resorts & homestays" : "List and verify Palghar resorts & homestays"}
+                <p className="text-[#222222]/50 text-[11px] sm:text-xs mt-1 uppercase tracking-widest font-bold truncate">
+                  {isPradeep ? "Manage your uploaded resorts & homestays" : "Manage resorts, traffic analytics & bookings"}
                 </p>
               </div>
             </div>
-            <div className="flex gap-4 flex-wrap">
+            <div className="flex gap-2.5 sm:gap-3 flex-wrap">
               {!isPradeep && (
                 <button 
                   onClick={async () => {
@@ -608,87 +727,136 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                       loadData();
                     }
                   }}
-                  className="bg-white/5 border border-gray-200 hover:bg-white/10 text-[#222222] px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer shadow-md hover:border-white/20"
+                  className="bg-gray-50 border border-gray-200 hover:bg-gray-100 text-[#222222] px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                 >
-                  <Database className="w-4 h-4 text-[#FF385C]" /> Reset & Seed defaults
+                  <Database className="w-4 h-4 text-[#FF385C]" /> <span className="hidden sm:inline">Reset &amp; Seed defaults</span><span className="sm:hidden">Seed</span>
                 </button>
               )}
               <button 
                 onClick={() => handleOpenModal()}
-                className="bg-[#FF385C] hover:bg-[#FF385C]/90 text-[#222222] px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#FF385C]/20 border border-[#FF385C]/50"
+                className="bg-[#FF385C] hover:bg-[#E61E4D] text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-[#FF385C]/20 flex-grow sm:flex-grow-0 justify-center"
               >
-                <Plus className="w-4 h-4" /> Add Resort / Stay
+                <Plus className="w-4 h-4" /> Add Resort
               </button>
               <button 
                 onClick={handleLogout}
-                className="bg-red-50 border border-red-200 hover:bg-red-100 hover:border-red-300 text-red-600 px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer shadow-md"
+                className="bg-red-50 border border-red-200 hover:bg-red-100 hover:border-red-300 text-red-600 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
               >
-                <XIcon className="w-4 h-4" /> Log Out
+                <XIcon className="w-4 h-4" /> <span className="hidden sm:inline">Log Out</span><span className="sm:hidden">Exit</span>
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row gap-8">
-            {/* Sidebar Navigation */}
+          <div className="flex flex-col lg:flex-row gap-6 lg:gap-8">
+            {/* Sidebar Navigation (Horizontal scrollable pill bar on mobile, sidebar on desktop) */}
             <div className="w-full lg:w-64 flex-shrink-0">
-              <div className="bg-white border border-gray-200 p-4 shadow-xl space-y-2">
-                <p className="text-[10px] font-bold text-[#222222]/40 uppercase tracking-widest px-4 py-2 border-b border-gray-100 mb-2">Navigation</p>
+              <div className="bg-white border border-gray-200 rounded-2xl p-2 sm:p-4 shadow-sm flex lg:flex-col gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none">
+                <p className="hidden lg:block text-[10px] font-bold text-[#222222]/40 uppercase tracking-widest px-4 py-2 border-b border-gray-100 mb-1">Navigation</p>
                 
-                <button onClick={() => setActiveTab('overview')} className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'overview' ? 'text-[#FF385C] bg-white/5 border border-gray-200' : 'text-[#222222]/70 hover:bg-white/5 hover:text-[#222222]'}`}>
+                <button onClick={() => setActiveTab('overview')} className={`shrink-0 lg:w-full flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'overview' ? 'text-[#FF385C] bg-rose-50/70 border border-rose-200' : 'text-[#222222]/70 hover:bg-gray-50 hover:text-[#222222]'}`}>
                   <Layers className={`w-4 h-4 ${activeTab === 'overview' ? 'text-[#FF385C]' : 'text-[#222222]/40'}`} /> Overview
                 </button>
-                <button onClick={() => setActiveTab('properties')} className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'properties' ? 'text-[#FF385C] bg-white/5 border border-gray-200' : 'text-[#222222]/70 hover:bg-white/5 hover:text-[#222222]'}`}>
-                  <Home className={`w-4 h-4 ${activeTab === 'properties' ? 'text-[#FF385C]' : 'text-[#222222]/40'}`} /> Resorts & Stays
+                <button onClick={() => setActiveTab('analytics')} className={`shrink-0 lg:w-full flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'analytics' ? 'text-[#FF385C] bg-rose-50/70 border border-rose-200' : 'text-[#222222]/70 hover:bg-gray-50 hover:text-[#222222]'}`}>
+                  <BarChart3 className={`w-4 h-4 ${activeTab === 'analytics' ? 'text-[#FF385C]' : 'text-[#222222]/40'}`} /> Resort Analytics
                 </button>
-                <button onClick={() => setActiveTab('bookings')} className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'bookings' ? 'text-[#FF385C] bg-white/5 border border-gray-200' : 'text-[#222222]/70 hover:bg-white/5 hover:text-[#222222]'}`}>
+                <button onClick={() => setActiveTab('properties')} className={`shrink-0 lg:w-full flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'properties' ? 'text-[#FF385C] bg-rose-50/70 border border-rose-200' : 'text-[#222222]/70 hover:bg-gray-50 hover:text-[#222222]'}`}>
+                  <Home className={`w-4 h-4 ${activeTab === 'properties' ? 'text-[#FF385C]' : 'text-[#222222]/40'}`} /> Resorts &amp; Stays
+                </button>
+                <button onClick={() => setActiveTab('bookings')} className={`shrink-0 lg:w-full flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3.5 rounded-xl font-bold uppercase tracking-wider text-[11px] transition-all cursor-pointer ${activeTab === 'bookings' ? 'text-[#FF385C] bg-rose-50/70 border border-rose-200' : 'text-[#222222]/70 hover:bg-gray-50 hover:text-[#222222]'}`}>
                   <Calendar className={`w-4 h-4 ${activeTab === 'bookings' ? 'text-[#FF385C]' : 'text-[#222222]/40'}`} /> Booking Orders
                 </button>
               </div>
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-grow">
-              <div className="bg-white border border-gray-200 p-8 shadow-xl min-h-[500px]">
+            <div className="flex-grow min-w-0">
+              <div className="bg-white border border-gray-200 rounded-3xl p-4 sm:p-6 md:p-8 shadow-sm min-h-[500px]">
                 
                 {/* 1. Overview Tab */}
                 {activeTab === 'overview' && (
-                  <div className="space-y-8 animate-fadeIn">
+                  <div className="space-y-6 sm:space-y-8 animate-fadeIn">
                     <div>
-                      <h2 className="text-2xl font-bold text-[#222222] mb-2">Platform Overview</h2>
-                      <p className="text-[#222222]/50 text-sm">Overview of metrics and status pipeline.</p>
+                      <h2 className="text-xl sm:text-2xl font-bold text-[#222222] mb-1">Platform Overview</h2>
+                      <p className="text-[#222222]/50 text-xs sm:text-sm">Overview of metrics, traffic insights, and status pipeline.</p>
                     </div>
                     
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div className="relative overflow-hidden bg-white border border-gray-200 p-6 rounded-2xl shadow-md group">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 blur-xl rounded-full" />
-                        <Calendar className="w-8 h-8 text-blue-400 mb-4" />
-                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Total Reservations</p>
-                        <p className="text-4xl font-extrabold text-[#222222]">{displayBookings.length}</p>
-                        <p className="text-[10px] text-[#222222]/30 mt-2 font-medium">Pending, upcoming, & completed</p>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                      <div
+                        onClick={() => setActiveTab('analytics')}
+                        className="relative overflow-hidden bg-gradient-to-br from-indigo-50/60 to-white border border-indigo-200/80 p-4 sm:p-6 rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer group"
+                      >
+                        <Users className="w-7 h-7 sm:w-8 sm:h-8 text-indigo-600 mb-3" />
+                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Total Visitors</p>
+                        <p className="text-2xl sm:text-4xl font-extrabold text-indigo-700">
+                          {displayProperties.reduce((acc, p) => acc + (p.id ? (analyticsMap[p.id]?.uniqueVisitors || 0) : 0), 0).toLocaleString('en-IN')}
+                        </p>
+                        <p className="text-[10px] text-indigo-600 mt-2 font-bold group-hover:underline">View Resort Analytics →</p>
                       </div>
-                      <div className="relative overflow-hidden bg-white border border-gray-200 p-6 rounded-2xl shadow-md group">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500/5 blur-xl rounded-full" />
-                        <Home className="w-8 h-8 text-[#FF385C] mb-4" />
-                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Listed Resorts & Stays</p>
-                        <p className="text-4xl font-extrabold text-[#222222]">{displayProperties.length}</p>
-                        <p className="text-[10px] text-[#222222]/30 mt-2 font-medium">
-                          {displayProperties.filter(p => p.type === 'Resort').length} Resorts | {displayProperties.filter(p => p.type !== 'Resort').length} Other Stays
+                      <div
+                        onClick={() => setActiveTab('analytics')}
+                        className="relative overflow-hidden bg-gradient-to-br from-rose-50/60 to-white border border-rose-200/80 p-4 sm:p-6 rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer group"
+                      >
+                        <MousePointerClick className="w-7 h-7 sm:w-8 sm:h-8 text-[#FF385C] mb-3" />
+                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Total Clicks</p>
+                        <p className="text-2xl sm:text-4xl font-extrabold text-[#FF385C]">
+                          {displayProperties.reduce((acc, p) => acc + (p.id ? (analyticsMap[p.id]?.clicks || 0) : 0), 0).toLocaleString('en-IN')}
+                        </p>
+                        <p className="text-[10px] text-[#FF385C] mt-2 font-bold group-hover:underline">Inspect Per Resort →</p>
+                      </div>
+                      <div className="relative overflow-hidden bg-white border border-gray-200 p-4 sm:p-6 rounded-2xl shadow-xs group">
+                        <Home className="w-7 h-7 sm:w-8 sm:h-8 text-[#222222] mb-3" />
+                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Total Listed Stays</p>
+                        <p className="text-2xl sm:text-4xl font-extrabold text-[#222222]">{displayProperties.length}</p>
+                        <p className="text-[10px] text-[#222222]/40 mt-2 font-medium">
+                          {visibleProperties.length} Visible | {hiddenProperties.length} Hidden
                         </p>
                       </div>
-                      <div className="relative overflow-hidden bg-white border border-gray-200 p-6 rounded-2xl shadow-md group">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-green-500/5 blur-xl rounded-full" />
-                        <ShieldCheck className="w-8 h-8 text-green-600 mb-4" />
-                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">MTDC Verified Stays</p>
-                        <p className="text-4xl font-extrabold text-green-600">
-                          {displayProperties.filter(p => p.isVerified !== false).length}
+                      <div 
+                        onClick={() => {
+                          setActiveTab('properties');
+                          setVisibilityFilter('hidden');
+                        }}
+                        className={`relative overflow-hidden border p-4 sm:p-6 rounded-2xl shadow-xs transition-all cursor-pointer group ${
+                          hiddenProperties.length > 0
+                            ? 'bg-amber-500/5 border-amber-500/30 hover:border-amber-500/50'
+                            : 'bg-white border-gray-200'
+                        }`}
+                      >
+                        <EyeOff className={`w-7 h-7 sm:w-8 sm:h-8 mb-3 ${hiddenProperties.length > 0 ? 'text-amber-600' : 'text-gray-400'}`} />
+                        <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Hidden Resorts</p>
+                        <p className={`text-2xl sm:text-4xl font-extrabold ${hiddenProperties.length > 0 ? 'text-amber-600' : 'text-[#222222]'}`}>
+                          {hiddenProperties.length}
                         </p>
-                        <p className="text-[10px] text-[#222222]/30 mt-2 font-medium">
-                          {Math.round((displayProperties.filter(p => p.isVerified !== false).length / (displayProperties.length || 1)) * 100)}% verified ratio
+                        <p className="text-[10px] text-amber-700/80 mt-2 font-bold flex items-center gap-1 group-hover:underline">
+                          {hiddenProperties.length > 0 ? 'Click to view hidden →' : 'All resorts visible'}
                         </p>
                       </div>
                     </div>
 
-                    <div className="bg-gray-50 border border-gray-200 rounded-2xl p-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="relative overflow-hidden bg-white border border-gray-200 p-5 rounded-2xl shadow-xs flex items-center justify-between">
+                        <div>
+                          <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Verified Stays</p>
+                          <p className="text-2xl font-extrabold text-green-600">
+                            {displayProperties.filter(p => p.isVerified === true).length}
+                          </p>
+                          <p className="text-[10px] text-[#222222]/40 mt-1 font-medium">
+                            {Math.round((displayProperties.filter(p => p.isVerified === true).length / (displayProperties.length || 1)) * 100)}% verified ratio
+                          </p>
+                        </div>
+                        <ShieldCheck className="w-10 h-10 text-green-600/80" />
+                      </div>
+                      <div className="relative overflow-hidden bg-white border border-gray-200 p-5 rounded-2xl shadow-xs flex items-center justify-between">
+                        <div>
+                          <p className="text-[#222222]/50 text-[10px] font-bold uppercase tracking-widest mb-1">Total Reservations</p>
+                          <p className="text-2xl font-extrabold text-[#222222]">{displayBookings.length}</p>
+                          <p className="text-[10px] text-[#222222]/40 mt-1 font-medium">Pending, upcoming &amp; completed</p>
+                        </div>
+                        <Calendar className="w-10 h-10 text-blue-500/80" />
+                      </div>
+                    </div>
+
+                    <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 sm:p-6">
                       <h3 className="text-sm font-bold text-[#222222] uppercase tracking-wider mb-4 flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-[#FF385C]" /> Admin Guidelines
                       </h3>
@@ -703,11 +871,22 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                         </li>
                         <li className="flex items-start gap-2">
                           <Check className="w-4 h-4 text-[#FF385C] mt-0.5 flex-shrink-0" />
-                          Toggling a resort as "Featured" places it in the featured slides on the home page and labels it "Premium Choice".
+                          Use the Resort Analytics tab to monitor unique visitors, card clicks, and WhatsApp leads for any specific resort.
                         </li>
                       </ul>
                     </div>
                   </div>
+                )}
+
+                {/* Analytics Tab */}
+                {activeTab === 'analytics' && (
+                  <ResortAnalyticsPanel
+                    properties={displayProperties}
+                    analyticsMap={analyticsMap}
+                    isLoading={analyticsLoading}
+                    onRefresh={refreshAnalytics}
+                    onResetPropertyStats={handleResetPropertyStats}
+                  />
                 )}
 
                 {/* 2. Properties Tab */}
@@ -716,7 +895,7 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
                         <h2 className="text-2xl font-bold text-[#222222]">Manage Resorts & Stays</h2>
-                        <p className="text-[#222222]/50 text-xs mt-1">Listing modification, search, and deletion pipeline.</p>
+                        <p className="text-[#222222]/50 text-xs mt-1">Listing modification, bulk actions, and search pipeline.</p>
                       </div>
                       
                       {/* Search Input */}
@@ -729,6 +908,132 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                           onChange={e => setSearchTerm(e.target.value)}
                           className="w-full bg-white/5 border border-gray-200 hover:border-white/20 rounded-xl pl-10 pr-4 py-2.5 text-xs text-[#222222] placeholder-white/30 focus:outline-none focus:border-[#FF385C] transition-colors"
                         />
+                      </div>
+                    </div>
+
+                    {/* Visibility Filter Pills */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-50/80 p-2 rounded-2xl border border-gray-200">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          onClick={() => setVisibilityFilter('all')}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            visibilityFilter === 'all'
+                              ? 'bg-white text-[#222222] shadow-sm border border-gray-200'
+                              : 'text-[#222222]/60 hover:text-[#222222] hover:bg-white/50'
+                          }`}
+                        >
+                          <Home className="w-3.5 h-3.5" /> All Resorts ({displayProperties.length})
+                        </button>
+                        <button
+                          onClick={() => setVisibilityFilter('visible')}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            visibilityFilter === 'visible'
+                              ? 'bg-emerald-500 text-white shadow-sm'
+                              : 'text-emerald-700 hover:bg-emerald-50/60'
+                          }`}
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Visible Only ({visibleProperties.length})
+                        </button>
+                        <button
+                          onClick={() => setVisibilityFilter('hidden')}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            visibilityFilter === 'hidden'
+                              ? 'bg-amber-500 text-white shadow-sm'
+                              : 'text-amber-700 hover:bg-amber-50/60'
+                          }`}
+                        >
+                          <EyeOff className="w-3.5 h-3.5" /> Hidden Only ({hiddenProperties.length})
+                        </button>
+                      </div>
+
+                      {visibilityFilter !== 'all' && (
+                        <button
+                          onClick={() => setVisibilityFilter('all')}
+                          className="text-[11px] font-bold text-[#FF385C] hover:underline px-3 py-1 cursor-pointer"
+                        >
+                          Clear Filter ×
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Hidden Resorts Notice Banner */}
+                    {hiddenProperties.length > 0 && (
+                      <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-amber-500/10 border border-amber-500/30 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+                        <div className="flex items-start gap-3">
+                          <div className="p-2 bg-amber-500/20 rounded-xl text-amber-700 mt-0.5 sm:mt-0 flex-shrink-0">
+                            <AlertTriangle className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-amber-900 text-xs sm:text-sm flex items-center gap-2">
+                              {hiddenProperties.length} Resort{hiddenProperties.length === 1 ? '' : 's'} Currently Hidden From Public View
+                            </h4>
+                            <p className="text-xs text-amber-800/80 mt-0.5 line-clamp-2">
+                              Hidden: {hiddenProperties.map(p => `"${p.title} (${p.location})"`).join(', ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end sm:self-auto flex-shrink-0">
+                          {visibilityFilter !== 'hidden' && (
+                            <button
+                              onClick={() => setVisibilityFilter('hidden')}
+                              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm"
+                            >
+                              Show Hidden Only
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bulk Location Visibility Control Toolbar */}
+                    <div className="bg-gradient-to-r from-gray-50 to-gray-100/90 border border-gray-200 p-4 sm:p-5 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 bg-white rounded-xl shadow-sm border border-gray-200 text-[#FF385C]">
+                          <Layers className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-extrabold text-[#222222] text-sm flex items-center gap-2">
+                            Bulk Location Visibility
+                          </h4>
+                          <p className="text-xs text-[#222222]/60 mt-0.5">
+                            Hide or unhide all resorts in a specific region at once.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                        <select
+                          value={bulkLocation}
+                          onChange={e => setBulkLocation(e.target.value)}
+                          className="bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-[#222222] focus:outline-none focus:border-[#FF385C] shadow-sm cursor-pointer min-w-[170px]"
+                        >
+                          <option value="">Select Location...</option>
+                          {uniqueLocations.map(loc => {
+                            const count = displayProperties.filter(p => propertyMatchesQuery(p, loc)).length;
+                            return (
+                              <option key={loc} value={loc}>
+                                {loc} ({count} {count === 1 ? 'stay' : 'stays'})
+                              </option>
+                            );
+                          })}
+                        </select>
+
+                        <button
+                          disabled={!bulkLocation || isBulkUpdating}
+                          onClick={() => handleBulkVisibility(true)}
+                          className="px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-amber-700 border border-amber-500/30 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" /> Bulk Hide
+                        </button>
+
+                        <button
+                          disabled={!bulkLocation || isBulkUpdating}
+                          onClick={() => handleBulkVisibility(false)}
+                          className="px-4 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-700 border border-emerald-500/30 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Bulk Unhide
+                        </button>
                       </div>
                     </div>
 
@@ -746,9 +1051,23 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                             <div>
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-[10px] font-bold text-[#FF385C] uppercase tracking-widest">{p.type || 'Resort'}</span>
-                                {p.isVerified !== false && (
+                                {p.isHidden ? (
+                                  <span className="text-[8px] bg-red-500/10 text-red-600 border border-red-500/20 px-1.5 py-0.5 rounded font-extrabold uppercase tracking-wider flex items-center gap-0.5" title="Hidden from public listings">
+                                    <EyeOff className="w-2.5 h-2.5" /> Hidden
+                                  </span>
+                                ) : (
+                                  <span className="text-[8px] bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-1.5 py-0.5 rounded font-extrabold uppercase tracking-wider flex items-center gap-0.5" title="Visible on public website">
+                                    <Eye className="w-2.5 h-2.5" /> Visible
+                                  </span>
+                                )}
+                                {p.isVerified === true && (
                                   <span className="text-[8px] bg-green-500/20 text-green-600 border border-green-500/30 px-1.5 py-0.5 rounded font-extrabold uppercase tracking-wider flex items-center gap-0.5">
-                                    <ShieldCheck className="w-2 h-2" /> Verified
+                                    <ShieldCheck className="w-2 h-2" /> Verified Stay
+                                  </span>
+                                )}
+                                {(p.isPureVeg || p.foodType === 'Veg') && (
+                                  <span className="text-[8px] bg-emerald-600 text-white border border-emerald-500 px-1.5 py-0.5 rounded font-extrabold uppercase tracking-wider flex items-center gap-0.5">
+                                    🌱 Pure Veg
                                   </span>
                                 )}
                                 {p.isFeatured && (
@@ -757,17 +1076,46 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                                   </span>
                                 )}
                               </div>
-                              <h3 className="font-bold text-[#222222] text-lg mt-1">{p.title}</h3>
+                              <h3 className="font-bold text-[#222222] text-lg mt-1 flex items-center gap-2">
+                                {p.title}
+                                {p.isHidden && <span className="text-xs text-red-500 font-normal italic">(Hidden from guests)</span>}
+                              </h3>
                               
-                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#222222]/50 mt-1">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#222222]/50 mt-1">
                                 <span className="flex items-center gap-1"><MapPin className="w-3 h-3 text-[#FF385C]" /> {p.location}</span>
+                                {formatRating(p.rating) ? (
+                                  <>
+                                    <span>•</span>
+                                    <span className="flex items-center gap-0.5 text-amber-600 font-bold"><Star className="w-3 h-3 fill-current" /> {formatRating(p.rating)}</span>
+                                  </>
+                                ) : null}
                                 <span>•</span>
-                                <span className="flex items-center gap-0.5 text-amber-600 font-bold"><Star className="w-3 h-3 fill-current" /> {p.rating || '4.5'}</span>
+                                <span className="inline-flex items-center gap-1 text-indigo-600 font-bold">
+                                  <Users className="w-3 h-3" /> {p.id ? (analyticsMap[p.id]?.uniqueVisitors || 0) : 0} visitors
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[#FF385C] font-bold">
+                                  <MousePointerClick className="w-3 h-3" /> {p.id ? (analyticsMap[p.id]?.clicks || 0) : 0} clicks
+                                </span>
                               </div>
                             </div>
                           </div>
                           
-                          <div className="flex items-center gap-2 self-stretch md:self-auto justify-end border-t border-gray-100 md:border-none pt-4 md:pt-0">
+                          <div className="flex flex-wrap items-center gap-2 self-stretch md:self-auto justify-end border-t border-gray-100 md:border-none pt-3 md:pt-0">
+                            <button 
+                              onClick={() => p.id && handleToggleVisibility(p.id, !!p.isHidden)} 
+                              title={p.isHidden ? "Unhide property to show in public listings" : "Hide property from public listings"}
+                              className={`text-xs font-bold uppercase tracking-widest px-4 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                p.isHidden 
+                                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200' 
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {p.isHidden ? (
+                                <><Eye className="w-3.5 h-3.5 text-emerald-600" /> Unhide</>
+                              ) : (
+                                <><EyeOff className="w-3.5 h-3.5 text-amber-600" /> Hide</>
+                              )}
+                            </button>
                             <button 
                               onClick={() => handleOpenModal(p)} 
                               className="text-xs font-bold uppercase tracking-widest px-4 py-2.5 bg-white hover:bg-gray-50 rounded-xl text-[#222222]/80 border border-gray-200 hover:text-[#222222] transition-all cursor-pointer flex items-center gap-1.5"
@@ -915,12 +1263,15 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                     <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#FF385C] [&>option]:bg-[#fafafa]">
                       <option value="Resort">Resort</option>
                       <option value="Villa">Villa</option>
+                      <option value="Hotels">Hotels</option>
                       <option value="Homestay">Homestay</option>
                       <option value="Farmhouse">Farmhouse</option>
                       <option value="Guest House">Guest House</option>
                       <option value="Agro Tourism">Agro Tourism</option>
                       <option value="Camping">Camping</option>
                       <option value="Waterpark">Waterpark</option>
+                      <option value="Wedding Lawn">Wedding Lawn</option>
+                      <option value="Banquet Hall">Banquet Hall</option>
                     </select>
                   </div>
                   <div>
@@ -928,8 +1279,8 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                     <input required type="number" placeholder="e.g. 5000" value={formData.price || ''} onChange={e => setFormData({...formData, price: Number(e.target.value)})} className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#FF385C]" />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-[#222222]/50 uppercase tracking-widest mb-1.5">Platform Rating (1.0 - 5.0)</label>
-                    <input required type="number" step="0.1" min="1" max="5" value={formData.rating} onChange={e => setFormData({...formData, rating: Number(e.target.value)})} className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#FF385C]" />
+                    <label className="block text-[10px] font-bold text-[#222222]/50 uppercase tracking-widest mb-1.5">Platform Rating (1.0 - 5.0) - Optional</label>
+                    <input type="number" step="0.1" min="1" max="5" placeholder="None" value={formData.rating} onChange={e => setFormData({...formData, rating: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#FF385C]" />
                   </div>
                 </div>
 
@@ -993,8 +1344,8 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                     <label className="block text-[10px] font-bold text-[#222222]/50 uppercase tracking-widest mb-1.5">Google Maps directions URL</label>
                     <input placeholder="https://maps.google.com/..." value={formData.mapsUrl} onChange={e => setFormData({...formData, mapsUrl: e.target.value})} className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#FF385C]" />
                   </div>
-                  <div className="flex gap-4 pt-4 md:pt-6">
-                    <label className="flex-1 flex items-center gap-2 bg-[#fafafa]/30 border border-gray-100 hover:border-gray-200 px-3 py-2 rounded-xl cursor-pointer transition-colors">
+                  <div className="flex flex-wrap md:flex-nowrap gap-3 pt-4 md:pt-6">
+                    <label className="flex-1 min-w-[120px] flex items-center gap-2 bg-[#fafafa]/30 border border-gray-100 hover:border-gray-200 px-3 py-2 rounded-xl cursor-pointer transition-colors">
                       <input 
                         type="checkbox" 
                         className="rounded bg-gray-100 border-white/20 text-[#FF385C] focus:ring-[#FF385C] w-4 h-4 cursor-pointer"
@@ -1002,10 +1353,23 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                         onChange={e => setFormData({...formData, isVerified: e.target.checked})}
                       />
                       <div>
-                        <p className="text-[10px] font-bold text-[#222222]">MTDC Verified</p>
+                        <p className="text-[10px] font-bold text-[#222222]">Verified Stay</p>
                       </div>
                     </label>
-                    <label className="flex-1 flex items-center gap-2 bg-[#fafafa]/30 border border-gray-100 hover:border-gray-200 px-3 py-2 rounded-xl cursor-pointer transition-colors">
+                    <label className="flex-1 min-w-[120px] flex items-center gap-2 bg-emerald-50 border border-emerald-200 hover:border-emerald-300 px-3 py-2 rounded-xl cursor-pointer transition-colors">
+                      <input 
+                        type="checkbox" 
+                        className="rounded bg-white border-emerald-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
+                        checked={formData.isPureVeg}
+                        onChange={e => setFormData({...formData, isPureVeg: e.target.checked, foodType: e.target.checked ? 'Veg' : formData.foodType})}
+                      />
+                      <div>
+                        <p className="text-[10px] font-black text-emerald-800 flex items-center gap-1">
+                          🌱 100% Pure Veg
+                        </p>
+                      </div>
+                    </label>
+                    <label className="flex-1 min-w-[120px] flex items-center gap-2 bg-[#fafafa]/30 border border-gray-100 hover:border-gray-200 px-3 py-2 rounded-xl cursor-pointer transition-colors">
                       <input 
                         type="checkbox" 
                         className="rounded bg-gray-100 border-white/20 text-[#FF385C] focus:ring-[#FF385C] w-4 h-4 cursor-pointer"
@@ -1014,6 +1378,17 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                       />
                       <div>
                         <p className="text-[10px] font-bold text-[#222222]">Featured Stay</p>
+                      </div>
+                    </label>
+                    <label className="flex-1 min-w-[120px] flex items-center gap-2 bg-red-50/50 border border-red-200/60 hover:border-red-300 px-3 py-2 rounded-xl cursor-pointer transition-colors">
+                      <input 
+                        type="checkbox" 
+                        className="rounded bg-gray-100 border-red-300 text-red-600 focus:ring-red-500 w-4 h-4 cursor-pointer"
+                        checked={formData.isHidden}
+                        onChange={e => setFormData({...formData, isHidden: e.target.checked})}
+                      />
+                      <div>
+                        <p className="text-[10px] font-bold text-red-700">Hide Resort</p>
                       </div>
                     </label>
                   </div>
@@ -1353,7 +1728,7 @@ export default function AdminDashboard({ isPradeep = false }: { isPradeep?: bool
                 <button 
                   type="submit" 
                   disabled={isUploading} 
-                  className="flex-1 bg-[#FF385C] hover:bg-[#FF385C]/90 text-[#222222] py-3.5 rounded-xl font-bold uppercase tracking-widest text-[10px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer border border-[#FF385C]/50 shadow-lg shadow-[#FF385C]/15"
+                  className="flex-1 bg-[#FF385C] hover:bg-[#E61E4D] text-white py-3.5 rounded-xl font-bold uppercase tracking-widest text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-lg shadow-[#FF385C]/20"
                 >
                   {isUploading ? 'Uploading & Syncing...' : 'Publish Listing'}
                 </button>

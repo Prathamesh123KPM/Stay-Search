@@ -32,7 +32,7 @@ export default function Footer() {
             </div>
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-white">Family Friendly</p>
-              <p className="text-[9px] text-white/50">Vetted Safe Stays</p>
+              <p className="text-[9px] text-white/50">Trusted Safe Stays</p>
             </div>
           </div>
         </div>
@@ -53,9 +53,9 @@ export default function Footer() {
             <div className="space-y-6">
               <Link to="/" className="flex items-center gap-3 group">
                 <img 
-                  src="/staysearch.jpeg" 
+                  src="/logostay.jpg" 
                   alt="StaySearch Logo" 
-                  className="w-10 h-10 rounded-lg object-cover border border-white/10 shadow-sm" 
+                  className="w-10 h-10 rounded-xl object-contain border border-white/10 shadow-sm bg-white/10 p-0.5" 
                 />
                 <span className="text-2xl font-bold tracking-tight text-white drop-shadow-md">
                   StaySearch<span className="text-[#FF385C]">.</span>
@@ -81,7 +81,7 @@ export default function Footer() {
             <div>
               <h3 className="text-white font-bold tracking-wider uppercase text-xs mb-6">Quick Destinations</h3>
               <ul className="space-y-3 text-sm text-white/50">
-                {['kelva Beach', 'Dahanu', 'Jawhar', 'Bordi', 'Saphale', 'Wada'].map((dest) => (
+                {['Kelva Beach', 'Palghar', 'Lonavala', 'Alibaug', 'Dahanu', 'Wada'].map((dest) => (
                   <li key={dest}>
                     <Link to={`/search?dest=${dest}`} className="hover:text-[#FF385C] transition-colors">
                       Stays in {dest}
@@ -93,14 +93,28 @@ export default function Footer() {
 
             {/* Support */}
             <div>
-              <h3 className="text-white font-bold tracking-wider uppercase text-xs mb-6">Support & Resources</h3>
+              <h3 className="text-white font-bold tracking-wider uppercase text-xs mb-6">Guides & Resources</h3>
               <ul className="space-y-3 text-sm text-white/50">
-                <li><Link to="/blogs" className="text-[#FF385C] font-bold hover:text-orange-300 transition-colors">Resort Owner Blog</Link></li>
-                <li><Link to="/about" className="hover:text-white transition-colors">About StaySearch</Link></li>
-                <li><Link to="/contact" className="hover:text-white transition-colors">Contact Us</Link></li>
-                <li><Link to="/faq" className="hover:text-white transition-colors">FAQ</Link></li>
-                <li><Link to="/terms" className="hover:text-white transition-colors">Terms of Service</Link></li>
-                <li><Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
+                <li><Link to="/blogs" className="text-[#FF385C] font-bold hover:text-rose-400 transition-colors">All Travel Guides & Blogs</Link></li>
+                <li><Link to="/blogs/best-resorts-and-private-pool-villas-in-karjat" className="hover:text-white transition-colors">Karjat Resorts &amp; Private Pool Villas</Link></li>
+                <li><Link to="/blogs/budget-resorts-near-mumbai-with-swimming-pool-and-food" className="hover:text-white transition-colors">Budget Resorts with Pool &amp; Food (&lt; ₹2,500)</Link></li>
+                <li><Link to="/blogs/best-corporate-offsite-team-outing-resorts-near-mumbai-pune" className="hover:text-white transition-colors">Corporate Offsite &amp; Team Outing Venues</Link></li>
+                <li><Link to="/blogs/best-resorts-in-maharashtra-for-family-vacations" className="hover:text-white transition-colors">Family Resorts in Maharashtra</Link></li>
+                <li><Link to="/blogs/best-weekend-getaways-near-mumbai-and-pune-resorts-villas" className="hover:text-white transition-colors">Weekend Getaways (Mumbai &amp; Pune)</Link></li>
+                <li><Link to="/blogs/destination-wedding-venues-in-maharashtra-resorts-lawns" className="hover:text-white transition-colors">Destination Wedding Venues &amp; Lawns</Link></li>
+                <li><Link to="/blogs/palghar-tourism-places-to-visit-complete-guide" className="hover:text-white transition-colors">Palghar Tourism &amp; Sightseeing Guide</Link></li>
+                <li><Link to="/blogs/best-beaches-in-palghar-district-resorts-guide" className="hover:text-white transition-colors">Best Beaches in Palghar District</Link></li>
+                <li><Link to="/blogs/palghar-weekend-trip-itinerary-from-mumbai-pune" className="hover:text-white transition-colors">Palghar 2-Day Weekend Itinerary</Link></li>
+                <li><Link to="/blogs/best-beach-resorts-kelva-palghar" className="hover:text-white transition-colors">Kelva &amp; Palghar Beach Resorts</Link></li>
+                <li><Link to="/blogs/best-resorts-in-lonavala-with-swimming-pool" className="hover:text-white transition-colors">Lonavala Resorts with Pool</Link></li>
+                <li><Link to="/blogs/best-resorts-in-wada-manor-nature-farmstays" className="hover:text-white transition-colors">Wada &amp; Manor Farmstays</Link></li>
+                <li><Link to="/blogs/one-day-picnic-resorts-near-mumbai-with-pool-food" className="hover:text-white transition-colors">Mumbai 1-Day Picnic Resorts</Link></li>
+                <li><Link to="/blogs/villas-resorts-igatpuri-private-pool" className="hover:text-white transition-colors">Igatpuri Private Pool Villas</Link></li>
+                <li><Link to="/blogs/alibaug-travel-guide-beachfront-stays" className="hover:text-white transition-colors">Alibaug Beach &amp; Ferry Guide</Link></li>
+                <li><Link to="/blogs/weekend-getaways-near-mumbai-under-3-hours" className="hover:text-white transition-colors">Weekend Getaways (&lt; 3 hrs)</Link></li>
+                <li><Link to="/blogs/pure-veg-jain-friendly-resorts-maharashtra" className="hover:text-white transition-colors">100% Pure Veg Stays</Link></li>
+                <li><Link to="/premium-stays" className="hover:text-white transition-colors">Verified Premium Stays</Link></li>
+                <li><Link to="/destinations" className="hover:text-white transition-colors">Explore All Destinations</Link></li>
               </ul>
             </div>
 

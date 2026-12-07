@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { MapPin, Star, ShieldCheck, Check, Calendar, Users, Coffee, Wifi, Wind, Car, Share, Heart, Phone, Globe, Instagram, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MapPin, Star, ShieldCheck, Check, Calendar, Users, Coffee, Wifi, Wind, Car, Share, Heart, Phone, Globe, Instagram, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useUser } from '../context/UserContext';
 import { bookingService } from '../services/bookingService';
 import { paymentService } from '../services/paymentService';
-import { propertyService, Property } from '../services/propertyService';
+import { propertyService, Property, isPureVegProperty } from '../services/propertyService';
+import { analyticsService } from '../services/analyticsService';
+import { cleanLocation } from '../lib/location';
+import { formatRating, handleImageError, optimizeImageUrl } from '../lib/utils';
 import SEO from '../components/SEO';
 
 export default function PropertyDetails() {
@@ -38,11 +41,19 @@ export default function PropertyDetails() {
     fetchProperty();
   }, [id]);
 
+  // Track unique visitor and page view once property is resolved
+  React.useEffect(() => {
+    if (property && (property.id || id)) {
+      analyticsService.trackPropertyVisit(property.id || String(id), property.title);
+    }
+  }, [property?.id, id]);
+
   const { user } = useAuth();
   const { toggleFavorite, isFavorite } = useUser();
   const navigate = useNavigate();
   const propertyId = String(id || '1');
-  const isFav = isFavorite(propertyId);
+  const canonicalId = property?.id || propertyId;
+  const isFav = isFavorite(canonicalId);
 
   const displayImages = property?.images && property.images.length > 0 
     ? property.images 
@@ -50,19 +61,24 @@ export default function PropertyDetails() {
         'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=800&auto=format&fit=crop',
         'https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=800&auto=format&fit=crop',
         'https://images.unsplash.com/photo-1584132967334-10e028b03046?q=80&w=800&auto=format&fit=crop',
-        'https://images.unsplash.com/photo-1540541338272-34b95baf892a?q=80&w=800&auto=format&fit=crop'
+        'https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=800&auto=format&fit=crop'
       ];
 
-  // Display only the uploaded images (or default mockup list if none are uploaded)
-  const galleryImages = [...displayImages];
+  // Compress Unsplash/CDN property images cleanly while preserving uploaded asset URLs
+  const galleryImages = displayImages.map((img) => optimizeImageUrl(img, 800, 70));
 
+  const today = new Date().toISOString().split('T')[0];
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [guests, setGuests] = useState(1);
+  const [dateError, setDateError] = useState('');
+  const [shareCopied, setShareCopied] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [showAllAmenities, setShowAllAmenities] = useState(false);
   const isProgrammaticScroll = React.useRef(false);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -82,24 +98,30 @@ export default function PropertyDetails() {
       container.style.scrollSnapType = 'none';
       
       container.scrollTo({
-        left: container.clientWidth * index,
-        behavior: 'smooth'
+        left: container.clientWidth * index
       });
       
       setTimeout(() => {
         container.style.scrollSnapType = 'x mandatory';
         isProgrammaticScroll.current = false;
-      }, 500);
+      }, 150);
     }
   };
 
   const handleWhatsAppBooking = () => {
     if (!checkIn || !checkOut) {
-      alert("Please select check-in and check-out dates to inquire via WhatsApp");
+      setDateError("Please select check-in and check-out dates first.");
+      document.getElementById('inquiry-widget')?.scrollIntoView({ block: 'center' });
       return;
     }
+    if (checkOut < checkIn) {
+      setDateError("Check-out date must be after check-in date.");
+      return;
+    }
+    setDateError('');
     
     if (!property) return;
+    analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'whatsapp_inquiry');
     const message = `Hello! I found your resort *${property.title}* on *StaySearch* and would like to inquire about a stay.\n\n*Booking Details:*\n- Check-in: ${checkIn}\n- Check-out: ${checkOut}\n- Guests: ${guests}\n\nPlease confirm availability! (Lead via StaySearch)`;
     
     const getWhatsAppNumber = (num?: string) => {
@@ -115,20 +137,40 @@ export default function PropertyDetails() {
     window.open(whatsappUrl, '_blank');
   };
 
-  const handleSave = () => {
-    if (!user) {
-      navigate('/auth');
-      return;
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    const shareTitle = property?.title ? `${property.title} | StaySearch` : 'StaySearch';
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: shareTitle,
+          text: `Check out ${property?.title || 'this stay'} on StaySearch`,
+          url: shareUrl
+        });
+        return;
+      }
+    } catch {
+      // User dismissed or Web Share unsupported; fall back to clipboard copy
     }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleSave = () => {
     if (!property) return;
     toggleFavorite({
-      id: propertyId,
+      id: canonicalId,
       name: property.title,
       location: property.location,
       price: property.price,
       image: property.images?.[0] || 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=800&auto=format&fit=crop',
       type: property.type || 'Resort',
-      rating: property.rating || 4.5
+      rating: property.rating
     });
   };
 
@@ -137,12 +179,15 @@ export default function PropertyDetails() {
   const getBreadcrumbLocation = () => {
     if (!property || !property.location) return { label: 'Stays', query: '' };
     
-    const loc = property.location.toLowerCase();
+    const loc = cleanLocation(property.location).toLowerCase();
     
     // List of known destinations to prioritize
     const knownDestinations = [
       { key: 'kelva beach', label: 'Kelva Beach' },
       { key: 'kelva', label: 'Kelva Beach' },
+      { key: 'kelwa beach', label: 'Kelva Beach' },
+      { key: 'kelwa', label: 'Kelva Beach' },
+      { key: 'boisar', label: 'Boisar' },
       { key: 'palghar', label: 'Palghar' },
       { key: 'lonavala', label: 'Lonavala' },
       { key: 'khandala', label: 'Lonavala' },
@@ -163,7 +208,7 @@ export default function PropertyDetails() {
     }
 
     // If no known destination matches, try to extract a clean name
-    const parts = property.location.split(',').map(p => p.trim());
+    const parts = cleanLocation(property.location).split(',').map(p => p.trim());
     if (parts.length > 0) {
       let mainLoc = parts[parts.length - 1];
       // If the last part is too broad, grab the second-to-last
@@ -173,7 +218,8 @@ export default function PropertyDetails() {
       return { label: mainLoc, query: mainLoc };
     }
     
-    return { label: property.location, query: property.location };
+    const cleaned = cleanLocation(property.location);
+    return { label: cleaned, query: cleaned };
   };
 
   const { label: breadcrumbLabel, query: breadcrumbQuery } = getBreadcrumbLocation();
@@ -194,43 +240,83 @@ export default function PropertyDetails() {
 
   const seoImage = property?.images?.[0] || 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?q=80&w=800&auto=format&fit=crop';
 
+  const propertyUrl = `https://staysearch.in/property/${id}`;
+
   const hotelSchema = property ? {
     "@context": "https://schema.org",
-    "@type": "LodgingBusiness",
-    "@id": `${window.location.origin}/property/${id}`,
-    "name": property.title,
-    "description": property.description,
-    "image": property.images || [],
-    "telephone": property.contactNumber || "+919987091858",
-    "priceRange": `₹${property.price} per night`,
-    "address": {
-      "@type": "PostalAddress",
-      "addressLocality": property.location,
-      "addressRegion": "Maharashtra",
-      "addressCountry": "IN"
-    },
-    "starRating": {
-      "@type": "Rating",
-      "ratingValue": property.rating || 4.5
-    },
-    "amenityFeature": property.amenities.map(amenity => ({
-      "@type": "LocationFeatureSpecification",
-      "name": amenity,
-      "value": true
-    }))
+    "@graph": [
+      {
+        "@type": "LodgingBusiness",
+        "@id": propertyUrl,
+        "name": property.title,
+        "url": propertyUrl,
+        "description": property.description,
+        "image": property.images || [],
+        "telephone": property.contactNumber || "+919987091858",
+        "priceRange": `₹${property.price} per night`,
+        "offers": {
+          "@type": "Offer",
+          "price": property.price,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "url": propertyUrl
+        },
+        ...(property.rating ? {
+          "aggregateRating": {
+            "@type": "AggregateRating",
+            "ratingValue": property.rating,
+            "bestRating": 5
+          }
+        } : {}),
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": property.location,
+          "addressRegion": "Maharashtra",
+          "addressCountry": "IN"
+        },
+        "amenityFeature": (property.amenities || []).map(amenity => ({
+          "@type": "LocationFeatureSpecification",
+          "name": amenity,
+          "value": true
+        }))
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://staysearch.in/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": `Stays in ${breadcrumbLabel}`,
+            "item": `https://staysearch.in/search?dest=${encodeURIComponent(breadcrumbQuery)}`
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": property.title,
+            "item": propertyUrl
+          }
+        ]
+      }
+    ]
   } : undefined;
 
   return (
-    <div className="pt-20 md:pt-28 min-h-screen relative overflow-hidden pb-24 md:pb-16 bg-gray-50">
+    <div className="pt-20 md:pt-28 min-h-screen relative overflow-x-clip pb-24 md:pb-16 bg-gray-50">
       <SEO
         title={seoTitle}
         description={seoDescription}
         keywords={seoKeywords}
+        canonical={propertyUrl}
+        ogType="hotel"
         ogImage={seoImage}
         schema={hotelSchema}
       />
-      <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-[#FF385C]/5 blur-[150px] rounded-full pointer-events-none z-0" />
-      <div className="absolute bottom-0 left-0 w-[500px] h-[500px] hidden" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
@@ -259,10 +345,15 @@ export default function PropertyDetails() {
                   Explore More Stays
                 </Link>
                 <div className="flex items-center justify-center gap-6 w-full sm:w-auto">
-                  <button className="flex items-center gap-2 text-gray-600 hover:text-[#222222] transition-colors text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                    <Share className="w-4 h-4" /> Share
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className={`flex items-center gap-2 transition-colors text-[10px] sm:text-xs font-bold uppercase tracking-wider cursor-pointer ${shareCopied ? 'text-emerald-600' : 'text-gray-600 hover:text-[#222222]'}`}
+                  >
+                    {shareCopied ? <Check className="w-4 h-4" /> : <Share className="w-4 h-4" />}
+                    {shareCopied ? 'Link Copied' : 'Share'}
                   </button>
-                  <button onClick={handleSave} className={`flex items-center gap-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-colors ${isFav ? 'text-red-500' : 'text-gray-600 hover:text-red-400'}`}>
+                  <button type="button" onClick={handleSave} className={`flex items-center gap-2 text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${isFav ? 'text-red-500' : 'text-gray-600 hover:text-red-400'}`}>
                     <Heart className={`w-4 h-4 ${isFav ? 'fill-red-500' : ''}`} /> {isFav ? 'Saved' : 'Save'}
                   </button>
                 </div>
@@ -272,9 +363,14 @@ export default function PropertyDetails() {
             {/* Title Section */}
             <div className="mb-8">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
-                {property.isVerified !== false && (
+                {property.isVerified === true && (
                   <span className="bg-green-500/10 text-green-700 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 border border-green-500/20">
                     <ShieldCheck className="w-3 h-3" /> Verified Stay
+                  </span>
+                )}
+                {isPureVegProperty(property) && (
+                  <span className="bg-emerald-600 text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider flex items-center gap-1 border border-emerald-500 shadow-sm">
+                    🌱 100% Pure Veg
                   </span>
                 )}
                 <span className="bg-rose-50 text-[#FF385C] px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-[#FF385C]/20">
@@ -288,16 +384,23 @@ export default function PropertyDetails() {
               </div>
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-[#222222] mb-4 leading-tight">{property.title}</h1>
               <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs sm:text-sm font-bold text-gray-700">
-                <div className="flex items-center gap-1">
-                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                  <span>{property.rating || '4.5'}</span>
-                  <span className="text-gray-400 underline cursor-pointer hover:text-gray-600 font-medium ml-1">({Math.floor(Math.random() * 100) + 20} reviews)</span>
-                </div>
-                <div className="hidden sm:block w-1 h-1 rounded-full bg-emerald-950/20" />
-                <div className="flex items-center gap-1">
+                {formatRating(property.rating) ? (
+                  <>
+                    <div className="flex items-center gap-1">
+                      <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                      <span>{formatRating(property.rating)}</span>
+                    </div>
+                    <div className="hidden sm:block w-1 h-1 rounded-full bg-emerald-950/20" />
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('location-map')?.scrollIntoView({ block: 'center' })}
+                  className="flex items-center gap-1 cursor-pointer hover:text-[#222222] transition-colors"
+                >
                   <MapPin className="w-4 h-4 text-[#FF385C]" />
-                  <span className="underline cursor-pointer hover:text-[#222222]">{property.location}</span>
-                </div>
+                  <span className="underline">{property.location}</span>
+                </button>
               </div>
             </div>
 
@@ -313,11 +416,20 @@ export default function PropertyDetails() {
                 }}
               >
                 {galleryImages.map((img, idx) => (
-                  <div key={idx} className="min-w-full h-full snap-start relative flex-shrink-0 rounded-3xl overflow-hidden border border-gray-200 shadow-md">
-                    <img src={img} alt={`${property.title} - ${idx + 1}`} className="w-full h-full object-cover" />
+                  <div
+                    key={idx}
+                    onClick={() => setLightboxIndex(idx)}
+                    className="min-w-full h-full snap-start relative flex-shrink-0 rounded-3xl overflow-hidden border border-gray-200 shadow-md cursor-pointer"
+                  >
+                    <img src={img} alt={`${property.title} - ${idx + 1}`} decoding="async" onError={handleImageError} className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/40 via-transparent to-transparent pointer-events-none" />
                   </div>
                 ))}
+              </div>
+              
+              {/* Photo counter badge on mobile */}
+              <div className="absolute top-3 right-3 z-20 bg-black/60 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/15">
+                {activeImageIndex + 1} / {galleryImages.length}
               </div>
               
               {/* Dot Indicators */}
@@ -366,7 +478,7 @@ export default function PropertyDetails() {
                       activeImageIndex === idx ? 'border-[#FF385C] scale-105 shadow-sm' : 'border-gray-250/60 opacity-60'
                     }`}
                   >
-                    <img src={img} className="w-full h-full object-cover" alt={`Thumbnail ${idx + 1}`} />
+                    <img src={optimizeImageUrl(img, 240, 60)} loading="lazy" decoding="async" onError={handleImageError} className="w-full h-full object-cover" alt={`Thumbnail ${idx + 1}`} />
                   </button>
                 ))}
               </div>
@@ -375,59 +487,59 @@ export default function PropertyDetails() {
             {/* Desktop Image Gallery */}
             <div className="hidden md:block mb-12">
               {galleryImages.length === 1 && (
-                <div className="h-[60vh] rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                  <img src={galleryImages[0]} alt="Main" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <div onClick={() => setLightboxIndex(0)} className="h-[58vh] rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                  <img src={galleryImages[0]} alt="Main" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/30 to-transparent pointer-events-none" />
                 </div>
               )}
               {galleryImages.length === 2 && (
-                <div className="grid grid-cols-2 gap-4 h-[60vh]">
-                  <div className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                    <img src={galleryImages[0]} alt="Main" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <div className="grid grid-cols-2 gap-4 h-[58vh]">
+                  <div onClick={() => setLightboxIndex(0)} className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                    <img src={galleryImages[0]} alt="Main" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/30 to-transparent pointer-events-none" />
                   </div>
-                  <div className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                    <img src={galleryImages[1]} alt="Gallery 1" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <div onClick={() => setLightboxIndex(1)} className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                    <img src={galleryImages[1]} alt="Gallery 1" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   </div>
                 </div>
               )}
               {galleryImages.length === 3 && (
-                <div className="grid grid-cols-3 gap-4 h-[60vh]">
-                  <div className="col-span-2 rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                    <img src={galleryImages[0]} alt="Main" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <div className="grid grid-cols-3 gap-4 h-[58vh]">
+                  <div onClick={() => setLightboxIndex(0)} className="col-span-2 rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                    <img src={galleryImages[0]} alt="Main" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/30 to-transparent pointer-events-none" />
                   </div>
                   <div className="grid grid-rows-2 gap-4">
-                    <div className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                      <img src={galleryImages[1]} alt="Gallery 1" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <div onClick={() => setLightboxIndex(1)} className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                      <img src={galleryImages[1]} alt="Gallery 1" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     </div>
-                    <div className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group">
-                      <img src={galleryImages[2]} alt="Gallery 2" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <div onClick={() => setLightboxIndex(2)} className="rounded-3xl overflow-hidden border border-gray-200 shadow-md relative group cursor-pointer">
+                      <img src={galleryImages[2]} alt="Gallery 2" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     </div>
                   </div>
                 </div>
               )}
               {galleryImages.length >= 4 && (
-                <div className="grid grid-cols-4 gap-4 h-[60vh]">
-                  <div className="col-span-2 row-span-2 rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md">
-                    <img src={galleryImages[0]} alt="Main" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <div className="grid grid-cols-4 gap-4 h-[58vh] relative">
+                  <div onClick={() => setLightboxIndex(0)} className="col-span-2 row-span-2 rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md cursor-pointer">
+                    <img src={galleryImages[0]} alt="Main" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                     <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/30 to-transparent pointer-events-none" />
                   </div>
-                  <div className="rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md">
-                    <img src={galleryImages[1]} alt="Gallery 1" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <div onClick={() => setLightboxIndex(1)} className="rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md cursor-pointer">
+                    <img src={galleryImages[1]} alt="Gallery 1" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   </div>
-                  <div className="rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md">
-                    <img src={galleryImages[2]} alt="Gallery 2" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <div onClick={() => setLightboxIndex(2)} className="rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md cursor-pointer">
+                    <img src={galleryImages[2]} alt="Gallery 2" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   </div>
-                  <div className="col-span-2 rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md">
-                    <img src={galleryImages[3]} alt="Gallery 3" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
-                    {galleryImages.length > 4 && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-emerald-950/40 opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm">
-                        <button className="bg-white/20 text-white border border-white/30 px-6 py-2 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-white/30 transition-colors shadow-lg">
-                          View all {galleryImages.length} photos
-                        </button>
-                      </div>
-                    )}
+                  <div onClick={() => setLightboxIndex(3)} className="col-span-2 rounded-3xl overflow-hidden relative group border border-gray-200 shadow-md cursor-pointer">
+                    <img src={galleryImages[3]} alt="Gallery 3" decoding="async" onError={handleImageError} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setLightboxIndex(0); }}
+                      className="absolute bottom-4 right-4 bg-white/95 hover:bg-white text-[#222222] border border-gray-200 px-4 py-2 rounded-xl font-bold text-xs shadow-lg transition-all cursor-pointer"
+                    >
+                      View all {galleryImages.length} photos
+                    </button>
                   </div>
                 </div>
               )}
@@ -440,20 +552,23 @@ export default function PropertyDetails() {
               <div className="lg:col-span-2 space-y-12">
 
                 {/* Description */}
-                <section className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md">
+                <section
+                  className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md"
+                >
                   <h2 className="text-2xl font-bold tracking-tight text-[#222222] mb-6">About this property</h2>
                   <p className="text-gray-600 leading-relaxed text-lg font-light mb-8">
                     {property.description}
                   </p>
 
                   {/* 4 Small Option Boxes */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6 border-t border-gray-200">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 pt-6 border-t border-gray-200">
                     {/* Box 1: Contact Number */}
                     <a 
                       href={`https://wa.me/${property.contactNumber ? (property.contactNumber.replace(/[^0-9]/g, '').length === 10 ? '91' + property.contactNumber.replace(/[^0-9]/g, '') : property.contactNumber.replace(/[^0-9]/g, '')) : '919987091858'}?text=${encodeURIComponent(`Hello! I found your contact on StaySearch regarding *${property.title}*.`)}`} 
                       target="_blank" 
                       rel="noopener noreferrer" 
-                      className="flex flex-col items-center justify-center p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/20/70 transition-all text-center group"
+                      onClick={() => analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'contact_number')}
+                      className="flex flex-col items-center justify-center p-3.5 sm:p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/40 transition-all text-center group"
                     >
                       <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                         <Phone className="w-5 h-5 text-[#FF385C]" />
@@ -467,8 +582,11 @@ export default function PropertyDetails() {
                       href={property.websiteLink ? (property.websiteLink.startsWith('http') ? property.websiteLink : `https://${property.websiteLink}`) : '#'} 
                       target="_blank" 
                       rel="noopener noreferrer" 
-                      onClick={e => { if (!property.websiteLink) e.preventDefault(); }}
-                      className={`flex flex-col items-center justify-center p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/20/70 transition-all text-center group ${!property.websiteLink ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      onClick={e => {
+                        if (!property.websiteLink) { e.preventDefault(); return; }
+                        analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'website_link');
+                      }}
+                      className={`flex flex-col items-center justify-center p-3.5 sm:p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/40 transition-all text-center group ${!property.websiteLink ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                         <Globe className="w-5 h-5 text-[#FF385C]" />
@@ -482,8 +600,11 @@ export default function PropertyDetails() {
                       href={property.googleMyBusiness ? (property.googleMyBusiness.startsWith('http') ? property.googleMyBusiness : `https://${property.googleMyBusiness}`) : '#'} 
                       target="_blank" 
                       rel="noopener noreferrer" 
-                      onClick={e => { if (!property.googleMyBusiness) e.preventDefault(); }}
-                      className={`flex flex-col items-center justify-center p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/20/70 transition-all text-center group ${!property.googleMyBusiness ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      onClick={e => {
+                        if (!property.googleMyBusiness) { e.preventDefault(); return; }
+                        analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'gmb_profile');
+                      }}
+                      className={`flex flex-col items-center justify-center p-3.5 sm:p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/40 transition-all text-center group ${!property.googleMyBusiness ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                         <MapPin className="w-5 h-5 text-[#FF385C]" />
@@ -497,8 +618,11 @@ export default function PropertyDetails() {
                       href={property.instagramProfile ? (property.instagramProfile.startsWith('http') ? property.instagramProfile : `https://instagram.com/${property.instagramProfile.replace('@', '')}`) : '#'} 
                       target="_blank" 
                       rel="noopener noreferrer" 
-                      onClick={e => { if (!property.instagramProfile) e.preventDefault(); }}
-                      className={`flex flex-col items-center justify-center p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/20/70 transition-all text-center group ${!property.instagramProfile ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      onClick={e => {
+                        if (!property.instagramProfile) { e.preventDefault(); return; }
+                        analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'instagram_profile');
+                      }}
+                      className={`flex flex-col items-center justify-center p-3.5 sm:p-4 bg-gray-50/55 border border-gray-200 hover:border-[#FF385C]/40 rounded-2xl hover:bg-rose-50/40 transition-all text-center group ${!property.instagramProfile ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                         <Instagram className="w-5 h-5 text-[#FF385C]" />
@@ -510,10 +634,12 @@ export default function PropertyDetails() {
                 </section>
 
                 {/* Amenities */}
-                <section className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md">
+                <section
+                  className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md"
+                >
                   <h2 className="text-2xl font-bold tracking-tight text-[#222222] mb-8">What this place offers</h2>
-                  <div className="grid grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 sm:gap-x-8">
-                    {(property.amenities || []).map(amenity => (
+                  <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-y-4 sm:gap-y-6 gap-x-4 sm:gap-x-8">
+                    {(showAllAmenities ? (property.amenities || []) : (property.amenities || []).slice(0, 6)).map(amenity => (
                       <div key={amenity} className="flex items-center gap-3 sm:gap-4 text-gray-700 font-medium text-sm sm:text-base">
                         <div className="p-2 bg-gray-50/80 rounded-xl border border-gray-200 flex-shrink-0">
                           {/* Simplified icon selection based on amenity name */}
@@ -527,13 +653,21 @@ export default function PropertyDetails() {
                       </div>
                     ))}
                   </div>
-                  <button className="mt-10 border border-emerald-950/20 text-[#222222] px-8 py-4 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-gray-50 transition-colors shadow-md w-full sm:w-auto">
-                    Show all 24 amenities
-                  </button>
+                  {(property.amenities || []).length > 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllAmenities(!showAllAmenities)}
+                      className="mt-8 border border-emerald-950/20 text-[#222222] px-6 sm:px-8 py-3.5 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-gray-50 transition-colors shadow-sm w-full sm:w-auto cursor-pointer"
+                    >
+                      {showAllAmenities ? 'Show fewer amenities' : `Show all ${(property.amenities || []).length} amenities`}
+                    </button>
+                  )}
                 </section>
 
                 {/* Resort Policy & Specifications */}
-                <section className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md">
+                <section
+                  className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md"
+                >
                   <h2 className="text-2xl font-bold tracking-tight text-[#222222] mb-6">Resort Policy & Specifications</h2>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 mb-8 border-b border-gray-200 pb-6">
                     <div>
@@ -585,13 +719,17 @@ export default function PropertyDetails() {
                 </section>
 
                 {/* Location (Map Placeholder) */}
-                <section className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md">
+                <section
+                  id="location-map"
+                  className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-200 shadow-md"
+                >
                   <h2 className="text-2xl font-bold tracking-tight text-[#222222] mb-6">Where you'll be</h2>
                   <div className="h-64 sm:h-96 w-full rounded-2xl overflow-hidden border border-gray-200 shadow-sm relative z-10">
                     <iframe
                       width="100%"
                       height="100%"
                       title="Google Maps"
+                      loading="lazy"
                       src={property.mapsUrl && property.mapsUrl.includes('google.com/maps') && (property.mapsUrl.includes('/embed') || property.mapsUrl.includes('pb='))
                         ? property.mapsUrl
                         : `https://maps.google.com/maps?q=${encodeURIComponent(property.title + ', ' + property.location)}&t=&z=14&ie=UTF8&iwloc=&output=embed`
@@ -605,6 +743,7 @@ export default function PropertyDetails() {
                         href={property.mapsUrl} 
                         target="_blank" 
                         rel="noopener noreferrer" 
+                        onClick={() => analyticsService.trackPropertyClick(property.id || propertyId, property.title, 'google_maps')}
                         className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#FF385C] hover:text-[#FF385C]/80 transition-colors"
                       >
                         Open in Google Maps &rarr;
@@ -621,10 +760,12 @@ export default function PropertyDetails() {
                   <div className="mb-6">
                     <div className="flex items-center justify-between mb-2">
                       <h3 className="text-xl font-bold text-[#222222]">Inquire Stay</h3>
-                      <div className="flex items-center gap-1 text-sm font-bold text-[#222222]">
-                        <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                        {property.rating || '4.5'}
-                      </div>
+                      {formatRating(property.rating) ? (
+                        <div className="flex items-center gap-1 text-sm font-bold text-[#222222]">
+                          <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                          {formatRating(property.rating)}
+                        </div>
+                      ) : null}
                     </div>
                     
                     {/* Price & Package Includes */}
@@ -672,15 +813,39 @@ export default function PropertyDetails() {
                   </div>
 
                   {/* Form elements */}
-                  <div className="border border-gray-200 rounded-2xl overflow-hidden mb-8 bg-gray-50/40">
+                  <div className="border border-gray-200 rounded-2xl overflow-hidden mb-5 bg-gray-50/40">
                     <div className="flex border-b border-gray-200">
                       <div className="w-1/2 p-4 border-r border-gray-200">
                         <label className="text-[10px] font-bold uppercase tracking-widest text-[#FF385C] block mb-2">Check-in</label>
-                        <input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="w-full outline-none text-sm bg-transparent text-[#222222] focus:text-[#FF385C]" style={{ colorScheme: 'light' }} />
+                        <input
+                          type="date"
+                          min={today}
+                          value={checkIn}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCheckIn(val);
+                            setDateError('');
+                            if (checkOut && val > checkOut) {
+                              setCheckOut('');
+                            }
+                          }}
+                          className="w-full outline-none text-sm bg-transparent text-[#222222] focus:text-[#FF385C]"
+                          style={{ colorScheme: 'light' }}
+                        />
                       </div>
                       <div className="w-1/2 p-4">
                         <label className="text-[10px] font-bold uppercase tracking-widest text-[#FF385C] block mb-2">Check-out</label>
-                        <input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} className="w-full outline-none text-sm bg-transparent text-[#222222] focus:text-[#FF385C]" style={{ colorScheme: 'light' }} />
+                        <input
+                          type="date"
+                          min={checkIn || today}
+                          value={checkOut}
+                          onChange={(e) => {
+                            setCheckOut(e.target.value);
+                            setDateError('');
+                          }}
+                          className="w-full outline-none text-sm bg-transparent text-[#222222] focus:text-[#FF385C]"
+                          style={{ colorScheme: 'light' }}
+                        />
                       </div>
                     </div>
                     <div className="p-4">
@@ -695,6 +860,12 @@ export default function PropertyDetails() {
                     </div>
                   </div>
 
+                  {dateError && (
+                    <p role="alert" className="mb-4 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+                      {dateError}
+                    </p>
+                  )}
+
                   <div className="mb-6">
                     <button onClick={handleWhatsAppBooking} className="w-full bg-[#25D366] hover:bg-[#25D366]/90 text-white py-4 rounded-xl font-bold uppercase tracking-wider text-sm transition-all shadow-[0_0_20px_rgba(37,211,102,0.15)] hover:shadow-[0_0_30px_rgba(37,211,102,0.3)] flex items-center justify-center gap-2 border border-[#25D366]/50">
                       <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
@@ -703,7 +874,7 @@ export default function PropertyDetails() {
                   </div>
 
                   <p className="text-center text-xs font-medium text-gray-500 leading-relaxed">
-                    Connect directly with the resort host via WhatsApp to confirm details, availability and booking.
+                    Prices Are Subject To Change, So We Always Suggest Checking Directly With The Property To Confirm Rates And Book Your Stay.
                   </p>
                 </div>
               </div>
@@ -729,13 +900,60 @@ export default function PropertyDetails() {
             onClick={() => {
               const widget = document.getElementById('inquiry-widget');
               if (widget) {
-                widget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                widget.scrollIntoView({ block: 'center' });
               }
             }}
             className="bg-[#25D366] hover:bg-[#25D366]/90 text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-xs transition-all shadow-[0_0_15px_rgba(37,211,102,0.15)] flex items-center gap-2"
           >
             <Phone className="w-4 h-4" /> Inquire Now
           </button>
+        </div>
+      )}
+
+      {/* Fullscreen Photo Gallery Lightbox Modal */}
+      {lightboxIndex !== null && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div className="w-full max-w-5xl flex items-center justify-between text-white mb-4 px-2">
+            <span className="text-xs font-bold uppercase tracking-widest text-white/70">
+              {property?.title} • {lightboxIndex + 1} of {galleryImages.length}
+            </span>
+            <button
+              onClick={() => setLightboxIndex(null)}
+              aria-label="Close photo viewer"
+              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="relative w-full max-w-5xl h-[70vh] flex items-center justify-center" onClick={e => e.stopPropagation()}>
+            <img
+              src={galleryImages[lightboxIndex]}
+              alt={`${property?.title} photo ${lightboxIndex + 1}`}
+              onError={handleImageError}
+              className="max-h-full max-w-full object-contain rounded-2xl shadow-2xl"
+            />
+            {galleryImages.length > 1 && (
+              <>
+                <button
+                  onClick={() => setLightboxIndex((lightboxIndex - 1 + galleryImages.length) % galleryImages.length)}
+                  className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
+                  aria-label="Previous photo"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <button
+                  onClick={() => setLightboxIndex((lightboxIndex + 1) % galleryImages.length)}
+                  className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
+                  aria-label="Next photo"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -9,7 +9,6 @@ const reviews = [
     role: 'Family Traveler • Mumbai',
     text: 'Found an amazing beachside villa in Palghar through StaySearch. The resort was exactly as shown — clean, spacious, and right on the beach. Contacting the host was super easy!',
     rating: 5,
-    image: 'https://i.pravatar.cc/150?img=11',
     stay: 'Beach Villa, Palghar'
   },
   {
@@ -17,7 +16,6 @@ const reviews = [
     role: 'Weekend Explorer • Pune',
     text: 'The easiest way to find and explore resorts in Maharashtra. The properties are genuine, details are verified, and the owners are incredibly hospitable. Highly recommended for weekend getaways from Mumbai!',
     rating: 5,
-    image: 'https://i.pravatar.cc/150?img=5',
     stay: 'Luxury Resort, Lonavala'
   },
   {
@@ -25,7 +23,6 @@ const reviews = [
     role: 'Nature Photographer • Nashik',
     text: 'Found a family resort in Mahabaleshwar. Platform is sleek, inquiry process was seamless, and the location was breath-taking. Will definitely use StaySearch for all my Maharashtra trips.',
     rating: 5,
-    image: 'https://i.pravatar.cc/150?img=12',
     stay: 'Mountain Resort, Mahabaleshwar'
   }
 ];
@@ -80,12 +77,9 @@ export default function Reviews() {
               <p className="text-[#091a11]/80 mb-8 italic line-clamp-4 leading-relaxed font-light">
                 "{review.text}"
               </p>
-              <div className="flex items-center gap-4">
-                <img src={review.image} alt={review.name} className="w-12 h-12 rounded-full object-cover border-2 border-[#091a11]/20" />
-                <div>
-                  <h4 className="font-bold text-[#091a11]">{review.name}</h4>
-                  <p className="text-xs text-[#FF385C] uppercase tracking-wider font-bold mt-1">{review.role}</p>
-                </div>
+              <div>
+                <h4 className="font-bold text-[#091a11]">{review.name}</h4>
+                <p className="text-xs text-[#FF385C] uppercase tracking-wider font-bold mt-1">{review.role}</p>
               </div>
             </div>
           ))}

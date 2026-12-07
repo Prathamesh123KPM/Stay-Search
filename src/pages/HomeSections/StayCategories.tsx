@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 
 const categories = [
@@ -10,7 +9,7 @@ const categories = [
     query: 'Beach',
     gradient: 'from-cyan-500/20 to-blue-600/20',
     border: 'border-cyan-500/30',
-    img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=60&w=400&auto=format&fit=crop'
   },
   {
     label: 'Farm Stays',
@@ -19,7 +18,7 @@ const categories = [
     query: 'Farm',
     gradient: 'from-green-500/20 to-emerald-600/20',
     border: 'border-green-500/30',
-    img: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=60&w=400&auto=format&fit=crop'
   },
   {
     label: 'Luxury Villas',
@@ -28,7 +27,7 @@ const categories = [
     query: 'Luxury',
     gradient: 'from-amber-500/20 to-yellow-600/20',
     border: 'border-amber-500/30',
-    img: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?q=60&w=400&auto=format&fit=crop'
   },
   {
     label: 'Budget Rooms',
@@ -37,7 +36,7 @@ const categories = [
     query: 'Budget',
     gradient: 'from-violet-500/20 to-purple-600/20',
     border: 'border-violet-500/30',
-    img: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?q=60&w=400&auto=format&fit=crop'
   },
   {
     label: 'Family Resorts',
@@ -46,7 +45,7 @@ const categories = [
     query: 'Family',
     gradient: 'from-rose-500/20 to-pink-600/20',
     border: 'border-rose-500/30',
-    img: 'https://images.unsplash.com/photo-1587874522487-fe10e954d035?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1587874522487-fe10e954d035?q=60&w=400&auto=format&fit=crop'
   },
   {
     label: 'Couple Stays',
@@ -55,7 +54,7 @@ const categories = [
     query: 'Couple',
     gradient: 'from-red-500/20 to-orange-600/20',
     border: 'border-red-500/30',
-    img: 'https://images.unsplash.com/photo-1542314831-c6a4d14d8c53?q=80&w=600&auto=format&fit=crop'
+    img: 'https://images.unsplash.com/photo-1542314831-c6a4d14d8c53?q=60&w=400&auto=format&fit=crop'
   },
 ];
 
@@ -81,21 +80,15 @@ export default function StayCategories() {
 
         {/* Category Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {categories.map((cat, idx) => (
-            <motion.div
-              key={cat.label}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: idx * 0.07 }}
-            >
+          {categories.map((cat) => (
+            <div key={cat.label}>
               <Link
                 to={`/search?type=${cat.query}`}
                 className={`group flex flex-col items-center text-center p-5 rounded-2xl bg-gradient-to-br ${cat.gradient} border ${cat.border} hover:scale-105 transition-all duration-300 cursor-pointer shadow-md hover:shadow-xl hover:shadow-black/10 relative overflow-hidden h-full`}
               >
                 {/* Background image */}
                 <div className="absolute inset-0 overflow-hidden rounded-2xl opacity-10 group-hover:opacity-25 transition-opacity duration-500">
-                  <img src={cat.img} alt={cat.label} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
+                  <img src={cat.img} alt={cat.label} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
                 </div>
 
                 <div className="relative z-10 flex flex-col items-center gap-3">
@@ -107,7 +100,7 @@ export default function StayCategories() {
                   </span>
                 </div>
               </Link>
-            </motion.div>
+            </div>
           ))}
         </div>
 

@@ -4,35 +4,98 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StaySearch - Book Premium Resorts, Rooms & Stays in Maharashtra</title>
-    <link rel="icon" type="image/jpeg" href="/staysearch.jpeg" />
-    <link rel="preload" as="image" href="https://images.unsplash.com/photo-1540541338272-34b95baf892a?q=80&w=1200&auto=format&fit=crop" />
-    <meta name="description" content="Discover and book the best resorts, forest villas, beachfront rooms, and premium stays across Maharashtra. Enjoy verified accommodations with StaySearch." />
-    <meta name="keywords" content="Maharashtra resorts, book rooms Maharashtra, premium stays, beach resorts Palghar, Lonavala villas, hotel booking Maharashtra" />
-    <meta name="robots" content="index, follow" />
-    <meta name="googlebot" content="index, follow" />
-    <link rel="canonical" href="https://staysearch.in" />
+    <link rel="icon" type="image/jpeg" href="/logostay.jpg" />
+    <link rel="apple-touch-icon" href="/logostay.jpg" />
+    <meta name="theme-color" content="#FF385C" />
+    
+    <!-- Speed & Resource Hints -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+    <link rel="dns-prefetch" href="https://images.unsplash.com" />
+    <link rel="preconnect" href="https://wsrv.nl" crossorigin />
+    <link rel="dns-prefetch" href="https://wsrv.nl" />
+    <link rel="preload" as="image" href="/logostay.jpg" fetchpriority="high" />
+    <meta name="description" content="Discover and book the best resorts, private pool villas, beachfront cottages, pure veg stays, and weekend getaways across Maharashtra (Palghar, Kelva, Lonavala, Alibaug, Wada). Direct verified booking with StaySearch." />
+    <meta name="keywords" content="weekend getaways near mumbai under 3 hours, resorts in palghar, private pool villas lonavala, luxury villas alibaug, kelva beach resorts, pure veg resorts maharashtra, farmstay wada, book rooms maharashtra, stays near pune, staysearch" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="StaySearch" />
+    <meta name="geo.region" content="IN-MH" />
+    <meta name="geo.placename" content="Maharashtra, India" />
+    <meta name="geo.position" content="19.6967;72.7699" />
+    <meta name="ICBM" content="19.6967, 72.7699" />
+    <link rel="canonical" href="https://staysearch.in/" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://staysearch.in" />
-    <meta property="og:title" content="StaySearch - Book Premium Resorts, Rooms & Stays in Maharashtra" />
-    <meta property="og:description" content="Discover and book the best resorts, forest villas, beachfront rooms, and premium stays across Maharashtra. Enjoy verified accommodations with StaySearch." />
-    <meta property="og:image" content="https://staysearch.in/staysearch.jpeg" />
+    <meta property="og:site_name" content="StaySearch" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://staysearch.in/" />
+    <meta property="og:title" content="StaySearch - Book Premium Resorts, Private Villas & Weekend Stays in Maharashtra" />
+    <meta property="og:description" content="Explore verified beach resorts, private pool villas, and nature stays in Palghar, Lonavala, and Alibaug. Direct booking with 0% extra commission." />
+    <meta property="og:image" content="https://staysearch.in/logostay.jpg" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:url" content="https://staysearch.in" />
-    <meta name="twitter:title" content="StaySearch - Book Premium Resorts, Rooms & Stays in Maharashtra" />
-    <meta name="twitter:description" content="Discover and book the best resorts, forest villas, beachfront rooms, and premium stays across Maharashtra. Enjoy verified accommodations with StaySearch." />
-    <meta name="twitter:image" content="https://staysearch.in/staysearch.jpeg" />
+    <meta name="twitter:site" content="@StaySearch" />
+    <meta name="twitter:url" content="https://staysearch.in/" />
+    <meta name="twitter:title" content="StaySearch - Book Premium Resorts, Private Villas & Weekend Stays in Maharashtra" />
+    <meta name="twitter:description" content="Explore verified beach resorts, private pool villas, and nature stays in Palghar, Lonavala, and Alibaug. Direct booking with 0% extra commission." />
+    <meta name="twitter:image" content="https://staysearch.in/logostay.jpg" />
+
+    <!-- Structured Data (JSON-LD) for Search Engines -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://staysearch.in/#website",
+          "url": "https://staysearch.in/",
+          "name": "StaySearch",
+          "description": "Maharashtra's leading boutique stay, resort, and private villa discovery platform",
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "https://staysearch.in/search?dest={search_term_string}"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "TravelAgency",
+          "@id": "https://staysearch.in/#organization",
+          "name": "StaySearch",
+          "url": "https://staysearch.in/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://staysearch.in/logostay.jpg"
+          },
+          "image": "https://staysearch.in/logostay.jpg",
+          "telephone": "+919987091858",
+          "priceRange": "₹₹",
+          "description": "Verified resort, villa, and weekend getaway booking platform across Maharashtra.",
+          "areaServed": {
+            "@type": "State",
+            "name": "Maharashtra"
+          },
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Palghar",
+            "addressRegion": "Maharashtra",
+            "addressCountry": "IN"
+          }
+        }
+      ]
+    }
+    </script>
     
-    <!-- Leaflet Maps Integration -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

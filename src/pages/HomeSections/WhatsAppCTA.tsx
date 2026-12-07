@@ -1,15 +1,15 @@
 import React from 'react';
+import { getStaySearchWhatsAppUrl } from '../../config';
 
 export default function WhatsAppCTA() {
-  const waNumber = '919987091858';
-  const waMessage = encodeURIComponent('Hi StaySearch! I need help finding a resort or stay in Maharashtra. Please assist me.');
+  const waMessage = 'Hi StaySearch! I need help finding a resort or stay in Maharashtra. Please assist me.';
 
   return (
     <a
-      href={`https://wa.me/${waNumber}?text=${waMessage}`}
+      href={getStaySearchWhatsAppUrl(waMessage)}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed bottom-20 right-6 md:bottom-6 md:right-6 z-50 w-14 h-14 bg-[#25D366] hover:bg-[#20ba5a] rounded-full flex items-center justify-center shadow-[0_8px_30px_rgba(37,211,102,0.4)] hover:scale-110 transition-transform duration-300 cursor-pointer border border-[#25D366]/30 group"
+      className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 w-13 h-13 md:w-14 md:h-14 bg-[#25D366] hover:bg-[#20ba5a] rounded-full flex items-center justify-center shadow-[0_8px_30px_rgba(37,211,102,0.4)] hover:scale-110 active:scale-95 transition-transform duration-300 cursor-pointer border border-[#25D366]/30 group"
       aria-label="Chat on WhatsApp"
       title="Chat with us on WhatsApp"
     >

@@ -1,10 +1,7 @@
 import React from 'react';
-import { motion } from 'motion/react';
 
 const stats = [
   { value: '500+', label: 'Verified Resorts', sub: 'Across Maharashtra' },
-  { value: '10K+', label: 'Happy Travelers', sub: 'Served with joy' },
-  { value: '4.8★', label: 'Average Rating', sub: 'Based on 2,300+ reviews' },
   { value: '100%', label: 'Direct Connection', sub: 'Inquire with host' },
 ];
 
@@ -17,10 +14,13 @@ export default function TrustSection() {
 
         {/* Stats Banner */}
         <div
-          className="grid grid-cols-2 md:grid-cols-4 gap-4"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto"
         >
           {stats.map((stat, idx) => (
-            <div key={idx} className="bg-white border border-[#091a11]/10 rounded-2xl p-6 text-center hover:shadow-md transition-all duration-300 shadow-sm group">
+            <div
+              key={idx}
+              className="bg-white border border-[#091a11]/10 rounded-2xl p-6 text-center hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 shadow-sm group"
+            >
               <div className="text-3xl md:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-amber-500 mb-1 group-hover:scale-110 transition-transform origin-center inline-block">
                 {stat.value}
               </div>

@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 
+const BASE_DOMAIN = 'https://staysearch.in';
+const DEFAULT_IMAGE = `${BASE_DOMAIN}/logostay.jpg`;
+
 interface SEOProps {
   title: string;
   description: string;
@@ -22,8 +25,7 @@ export default function SEO({
   schema,
 }: SEOProps) {
   useEffect(() => {
-    // 1. Title
-    const previousTitle = document.title;
+    // 1. Page Title
     document.title = title;
 
     // Helper to get or create a tag
@@ -46,165 +48,109 @@ export default function SEO({
 
     // 2. Meta description
     const descMeta = getOrCreateMetaTag('description');
-    const prevDesc = descMeta.getAttribute('content') || '';
     descMeta.setAttribute('content', description);
 
     // 3. Meta keywords
     const keywordsMeta = getOrCreateMetaTag('keywords');
-    const prevKeywords = keywordsMeta.getAttribute('content') || '';
     keywordsMeta.setAttribute('content', keywords);
 
-    // 4. Meta robots
-    let robotsMeta: HTMLMetaElement | null = null;
-    let prevRobots = '';
-    if (robots) {
-      robotsMeta = getOrCreateMetaTag('robots');
-      prevRobots = robotsMeta.getAttribute('content') || '';
-      robotsMeta.setAttribute('content', robots);
-    } else {
-      const existingRobots = document.querySelector('meta[name="robots"]');
-      if (existingRobots) {
-        prevRobots = existingRobots.getAttribute('content') || '';
-        existingRobots.removeAttribute('content');
-      }
-    }
+    // 4. Meta robots & Googlebot
+    const robotsDirective = robots || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+    const robotsMeta = getOrCreateMetaTag('robots');
+    robotsMeta.setAttribute('content', robotsDirective);
 
-    // 5. Canonical Link
-    const currentUrl = canonical || window.location.origin + window.location.pathname;
+    const googlebotMeta = getOrCreateMetaTag('googlebot');
+    googlebotMeta.setAttribute('content', robotsDirective);
+
+    // 5. Canonical Link (Normalized to https://staysearch.in)
+    let currentUrl = canonical;
+    if (!currentUrl) {
+      const pathname = window.location.pathname.startsWith('/') ? window.location.pathname : `/${window.location.pathname}`;
+      const search = window.location.search || '';
+      currentUrl = `${BASE_DOMAIN}${pathname}${search}`;
+    }
     let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
-    let prevCanonical = '';
     if (!canonicalLink) {
       canonicalLink = document.createElement('link');
       canonicalLink.setAttribute('rel', 'canonical');
       document.head.appendChild(canonicalLink);
-    } else {
-      prevCanonical = canonicalLink.getAttribute('href') || '';
     }
     canonicalLink.setAttribute('href', currentUrl);
 
-    // 6. Open Graph Tags
+    // 6. Absolute Image URL for Social Sharing
+    let absoluteImage = DEFAULT_IMAGE;
+    if (ogImage) {
+      if (ogImage.startsWith('http://') || ogImage.startsWith('https://')) {
+        absoluteImage = ogImage;
+      } else {
+        absoluteImage = `${BASE_DOMAIN}${ogImage.startsWith('/') ? '' : '/'}${ogImage}`;
+      }
+    }
+
+    // 7. Open Graph Tags
     const ogTitleMeta = getOrCreateMetaTag('og:title', true);
-    const prevOgTitle = ogTitleMeta.getAttribute('content') || '';
     ogTitleMeta.setAttribute('content', title);
 
     const ogDescMeta = getOrCreateMetaTag('og:description', true);
-    const prevOgDesc = ogDescMeta.getAttribute('content') || '';
     ogDescMeta.setAttribute('content', description);
 
     const ogUrlMeta = getOrCreateMetaTag('og:url', true);
-    const prevOgUrl = ogUrlMeta.getAttribute('content') || '';
     ogUrlMeta.setAttribute('content', currentUrl);
 
     const ogTypeMeta = getOrCreateMetaTag('og:type', true);
-    const prevOgType = ogTypeMeta.getAttribute('content') || '';
     ogTypeMeta.setAttribute('content', ogType);
 
-    const imageUrl = ogImage || window.location.origin + '/staysearch.jpeg';
     const ogImageMeta = getOrCreateMetaTag('og:image', true);
-    const prevOgImage = ogImageMeta.getAttribute('content') || '';
-    ogImageMeta.setAttribute('content', imageUrl);
+    ogImageMeta.setAttribute('content', absoluteImage);
 
-    // 6.5. Twitter Card Tags
+    const ogSiteNameMeta = getOrCreateMetaTag('og:site_name', true);
+    ogSiteNameMeta.setAttribute('content', 'StaySearch');
+
+    const ogLocaleMeta = getOrCreateMetaTag('og:locale', true);
+    ogLocaleMeta.setAttribute('content', 'en_IN');
+
+    // 8. Twitter Card Tags
     const twitterCardMeta = getOrCreateMetaTag('twitter:card');
-    const prevTwitterCard = twitterCardMeta.getAttribute('content') || '';
     twitterCardMeta.setAttribute('content', 'summary_large_image');
 
+    const twitterSiteMeta = getOrCreateMetaTag('twitter:site');
+    twitterSiteMeta.setAttribute('content', '@StaySearch');
+
     const twitterTitleMeta = getOrCreateMetaTag('twitter:title');
-    const prevTwitterTitle = twitterTitleMeta.getAttribute('content') || '';
     twitterTitleMeta.setAttribute('content', title);
 
     const twitterDescMeta = getOrCreateMetaTag('twitter:description');
-    const prevTwitterDesc = twitterDescMeta.getAttribute('content') || '';
     twitterDescMeta.setAttribute('content', description);
 
     const twitterImageMeta = getOrCreateMetaTag('twitter:image');
-    const prevTwitterImage = twitterImageMeta.getAttribute('content') || '';
-    twitterImageMeta.setAttribute('content', imageUrl);
+    twitterImageMeta.setAttribute('content', absoluteImage);
 
-    // 7. Structured Schema Data
-    let schemaScript: HTMLScriptElement | null = null;
+    const twitterUrlMeta = getOrCreateMetaTag('twitter:url');
+    twitterUrlMeta.setAttribute('content', currentUrl);
+
+    // 9. Structured Schema Data (JSON-LD)
+    const schemaScriptId = 'staysearch-dynamic-schema';
+    let schemaScript = document.getElementById(schemaScriptId) as HTMLScriptElement | null;
     if (schema) {
-      schemaScript = document.createElement('script');
-      schemaScript.type = 'application/ld+json';
+      if (!schemaScript) {
+        schemaScript = document.createElement('script');
+        schemaScript.id = schemaScriptId;
+        schemaScript.type = 'application/ld+json';
+        document.head.appendChild(schemaScript);
+      }
       schemaScript.text = JSON.stringify(schema);
-      document.head.appendChild(schemaScript);
+    } else if (schemaScript) {
+      schemaScript.remove();
     }
 
     return () => {
-      // Restore previous metadata values on unmount
-      document.title = previousTitle;
-      
-      if (prevDesc) {
-        descMeta.setAttribute('content', prevDesc);
-      } else {
-        descMeta.removeAttribute('content');
-      }
-
-      if (prevKeywords) {
-        keywordsMeta.setAttribute('content', prevKeywords);
-      } else {
-        keywordsMeta.removeAttribute('content');
-      }
-
-      if (robotsMeta) {
-        if (prevRobots) {
-          robotsMeta.setAttribute('content', prevRobots);
-        } else {
-          robotsMeta.remove();
-        }
-      }
-
-      if (canonicalLink) {
-        if (prevCanonical) {
-          canonicalLink.setAttribute('href', prevCanonical);
-        } else {
-          canonicalLink.remove();
-        }
-      }
-
-      if (ogTitleMeta) {
-        if (prevOgTitle) ogTitleMeta.setAttribute('content', prevOgTitle);
-        else ogTitleMeta.remove();
-      }
-      if (ogDescMeta) {
-        if (prevOgDesc) ogDescMeta.setAttribute('content', prevOgDesc);
-        else ogDescMeta.remove();
-      }
-      if (ogUrlMeta) {
-        if (prevOgUrl) ogUrlMeta.setAttribute('content', prevOgUrl);
-        else ogUrlMeta.remove();
-      }
-      if (ogTypeMeta) {
-        if (prevOgType) ogTypeMeta.setAttribute('content', prevOgType);
-        else ogTypeMeta.remove();
-      }
-      if (ogImageMeta) {
-        if (prevOgImage) ogImageMeta.setAttribute('content', prevOgImage);
-        else ogImageMeta.remove();
-      }
-
-      if (twitterCardMeta) {
-        if (prevTwitterCard) twitterCardMeta.setAttribute('content', prevTwitterCard);
-        else twitterCardMeta.remove();
-      }
-      if (twitterTitleMeta) {
-        if (prevTwitterTitle) twitterTitleMeta.setAttribute('content', prevTwitterTitle);
-        else twitterTitleMeta.remove();
-      }
-      if (twitterDescMeta) {
-        if (prevTwitterDesc) twitterDescMeta.setAttribute('content', prevTwitterDesc);
-        else twitterDescMeta.remove();
-      }
-      if (twitterImageMeta) {
-        if (prevTwitterImage) twitterImageMeta.setAttribute('content', prevTwitterImage);
-        else twitterImageMeta.remove();
-      }
-
-      if (schemaScript) {
-        schemaScript.remove();
+      // Clean up dynamic schema on component unmount
+      const script = document.getElementById(schemaScriptId);
+      if (script) {
+        script.remove();
       }
     };
-  }, [title, description, keywords, canonical, robots, ogType, ogImage, schema]);
+  }, [title, description, keywords, canonical, robots, ogType, ogImage, JSON.stringify(schema)]);
 
-  return null; // Component does not render any visual UI elements
+  return null;
 }
